@@ -1,5 +1,3 @@
-"""CSV event logging shared by the UDP demo processes."""
-
 from __future__ import annotations
 
 import csv
