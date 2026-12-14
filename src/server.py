@@ -12,10 +12,19 @@ MAX_RTO = 1.0
 DISPATCH_SENDS = 4
 SETUP_DEADLINE = 15.0
 GRACE = 6.5
+LEASE = 3.0
+LIVENESS = 3.0
+NACK_WAIT = 0.05
+NACK_ROUNDS = 3
+RECORD_LIFETIME = 1.0
+RECORDS_PER_WORKER = 4
+MAX_RECORDS = 64
 
 JOINED = "JOINED"
 AVAILABLE = "AVAILABLE"
 BUSY = "BUSY"
+QUARANTINED = "QUARANTINED"
+DEAD = "DEAD"
 
 
 class WorkerRecord:
@@ -31,10 +40,24 @@ class WorkerRecord:
         self.deadline = 0.0
         self.confirmed = False
         self.last_beat = None
+        self.last_seen = 0.0
+        self.lease_deadline = 0.0
+        self.last_progress = 0
+
+
+class FragmentRecord:
+    # One result that has only partly arrived.
+    def __init__(self, address, count, now):
+        self.address = address
+        self.count = count
+        self.parts = {}    # fragment index -> payload bytes
+        self.first_seen = now
+        self.next_nack = now + NACK_WAIT
+        self.rounds = 0
 
 
 class Hub:
-    def __init__(self, sock, manager, k=1, workers=4, max_inflight=4, grace=GRACE, log=None):
+    def __init__(self, sock, manager, k=p.TOP_K, workers=4, max_inflight=4, grace=GRACE, log=None):
         self.sock = sock
         self.manager = manager
         self.k = k
@@ -43,6 +66,10 @@ class Hub:
         self.grace = grace
         self.log = log
         self.workers = {}
+        self.records = {}    # (worker_id, task_id, attempt, fragment_id) -> FragmentRecord
+        # 2 header bytes and 40 bytes per entry, split into packets (rounded up).
+        result_size = 2 + k * p.ENTRY_LAYOUT.size
+        self.fragment_count = (result_size + p.MAX_PAYLOAD_SIZE - 1) // p.MAX_PAYLOAD_SIZE
         self.next_worker_id = 1
         self.started = False
         self.start_time = time.monotonic()
@@ -50,6 +77,8 @@ class Hub:
         self.finished_at = None
         self.duplicates = 0
         self.longest_gap = 0.0
+        self.expired_from = {}    # task_id -> worker_id that timed out on it
+        self.reassigned = set()   # task_ids later given to a different worker
 
     def write(self, event, address=None, task_id=0, detail=""):
         if self.log is None:
@@ -77,7 +106,7 @@ class Hub:
         self.write("recv", address, message.task_id, "type=" + str(message.message_type) + " bytes=" + str(len(packet)))
 
         if message.message_type == p.WORKER_JOIN:
-            self.handle_join(address)
+            self.handle_join(address, now)
             return
 
         worker = self.workers.get(address)
@@ -85,11 +114,15 @@ class Hub:
             self.write("drop", address, message.task_id, "unknown sender")
             return
 
+        # Apply any deadline that has already passed before the packet can change state.
+        self.check_deadlines(worker, now)
+        worker.last_seen = now
+
         if message.message_type == p.HEARTBEAT:
             self.handle_heartbeat(worker, message, now)
         elif message.message_type == p.ACK_DISPATCH:
             if self.matches(worker, message):
-                worker.confirmed = True
+                self.confirm(worker, 0, now)
         elif message.message_type == p.TASK_RESULT:
             self.handle_result(worker, message, now)
 
@@ -98,7 +131,14 @@ class Hub:
             return False
         return worker.task.task_id == message.task_id and worker.task.attempt == message.attempt
 
-    def handle_join(self, address):
+    def confirm(self, worker, progress, now):
+        # Only the first confirmation starts the lease; repeats change nothing.
+        if not worker.confirmed:
+            worker.confirmed = True
+            worker.last_progress = progress
+            worker.lease_deadline = now + LEASE
+
+    def handle_join(self, address, now):
         worker = self.workers.get(address)
         if worker is None:
             worker = WorkerRecord(self.next_worker_id, address)
@@ -106,23 +146,31 @@ class Hub:
             self.workers[address] = worker
             print("Worker", worker.worker_id, "joined from", address)
             self.write("join", address, detail="worker_id=" + str(worker.worker_id))
+        worker.last_seen = now
         self.send(p.encode(p.Message(p.JOIN_ACK, worker_id=worker.worker_id)), address)
 
     def handle_heartbeat(self, worker, message, now):
         if message.task_id == 0:
-            if worker.state == JOINED:
+            # A BUSY worker stays BUSY: this beat may have overtaken its result.
+            if worker.state in (JOINED, QUARANTINED, DEAD):
                 worker.state = AVAILABLE
                 self.write("ready", worker.address, detail="worker_id=" + str(worker.worker_id))
         elif self.matches(worker, message):
-            worker.confirmed = True
+            progress = p.unpack_heartbeat(message.payload)[1]
+            if not worker.confirmed:
+                self.confirm(worker, progress, now)
+            elif progress > worker.last_progress:
+                worker.last_progress = progress
+                worker.lease_deadline = now + LEASE
             if worker.last_beat is not None:
                 self.longest_gap = max(self.longest_gap, now - worker.last_beat)
             worker.last_beat = now
 
     def handle_result(self, worker, message, now):
         if message.fragment_count > 1:
-            self.write("drop", worker.address, message.task_id, "fragments are not supported yet")
-            return
+            message = self.reassemble(worker, message, now)
+            if message is None:
+                return
         code = self.manager.classify(message.task_id, message.worker_id, message.attempt,
                                      message.payload, self.k)
         self.write("result", worker.address, message.task_id, "code=" + str(code))
@@ -134,7 +182,9 @@ class Hub:
             if code == p.ACK_ACCEPTED:
                 worker.state = AVAILABLE
             else:
-                worker.state = JOINED
+                worker.state = QUARANTINED
+                # An error is not a timeout, so the next assignment is not counted.
+                self.expired_from.pop(message.task_id, None)
 
         if self.manager.all_done() and self.finished_at is None:
             self.finished_at = now
@@ -145,15 +195,111 @@ class Hub:
                         p.pack_ack_result(code))
         self.send(p.encode(ack), worker.address)
 
+    def reassemble(self, worker, message, now):
+        # Returns the whole result once every fragment is here, otherwise None.
+        if message.fragment_count != self.fragment_count:
+            self.write("drop", worker.address, message.task_id, "wrong fragment count")
+            return None
+        key = (message.worker_id, message.task_id, message.attempt, message.fragment_id)
+        record = self.records.get(key)
+        if record is not None and now >= record.first_seen + RECORD_LIFETIME:
+            self.discard(key, "reassembly_timeout")
+            record = None
+        if record is None:
+            self.make_room(message.worker_id)
+            record = FragmentRecord(worker.address, message.fragment_count, now)
+            self.records[key] = record
+
+        index = message.fragment_index
+        if index in record.parts:
+            if record.parts[index] == message.payload:
+                self.write("duplicate_fragment", worker.address, message.task_id, "index=" + str(index))
+            else:
+                self.discard(key, "fragment_conflict")
+            return None
+        record.parts[index] = message.payload
+        record.next_nack = now + NACK_WAIT
+        if len(record.parts) < record.count:
+            return None
+
+        del self.records[key]
+        payload = b""
+        for number in range(record.count):
+            payload = payload + record.parts[number]
+        return p.Message(p.TASK_RESULT, message.task_id, message.worker_id, message.attempt, payload)
+
+    def make_room(self, worker_id):
+        # Before adding a record, evict the oldest one if a limit has been reached.
+        own = []
+        for key in self.records:
+            if key[0] == worker_id:
+                own.append(key)
+        if len(own) >= RECORDS_PER_WORKER:
+            self.discard(self.oldest(own), "record_evicted")
+        elif len(self.records) >= MAX_RECORDS:
+            self.discard(self.oldest(self.records), "record_evicted")
+
+    def oldest(self, keys):
+        best = None
+        for key in keys:
+            if best is None or self.records[key].first_seen < self.records[best].first_seen:
+                best = key
+        return best
+
+    def discard(self, key, reason):
+        record = self.records.pop(key)
+        self.write(reason, record.address, key[1], "fragment_id=" + str(key[3]))
+
+    def check_records(self, now):
+        # list() because discard() changes the dictionary while we loop.
+        for key, record in list(self.records.items()):
+            if now >= record.first_seen + RECORD_LIFETIME:
+                self.discard(key, "reassembly_timeout")
+            elif now >= record.next_nack:
+                if record.rounds >= NACK_ROUNDS:
+                    self.discard(key, "reassembly_failed")
+                else:
+                    self.send_nack(key, record, now)
+
+    def send_nack(self, key, record, now):
+        missing = []
+        for index in range(record.count):
+            if index not in record.parts:
+                missing.append(index)
+        worker_id, task_id, attempt, fragment_id = key
+        nack = p.Message(p.FRAGMENT_NACK, task_id, worker_id, attempt, p.pack_nack(missing),
+                         fragment_id=fragment_id)
+        record.rounds = record.rounds + 1
+        record.next_nack = now + NACK_WAIT
+        self.write("nack", record.address, task_id, "missing=" + str(missing))
+        self.send(p.encode(nack), record.address)
+
+    def expire(self, worker, new_state, reason):
+        task = worker.task
+        if task is not None:
+            self.write(reason, worker.address, task.task_id, "attempt=" + str(task.attempt))
+            self.expired_from[task.task_id] = worker.worker_id
+            self.manager.requeue(task)
+            worker.task = None
+        else:
+            self.write(reason, worker.address)
+        worker.state = new_state
+
+    def check_deadlines(self, worker, now):
+        # Liveness comes first, so a crashed worker is logged as dead, not quarantined.
+        if worker.state != DEAD and now >= worker.last_seen + LIVENESS:
+            self.expire(worker, DEAD, "worker_dead")
+        elif worker.state == BUSY and worker.confirmed and now >= worker.lease_deadline:
+            self.expire(worker, QUARANTINED, "lease_expired")
+
     def check_timers(self, now):
+        self.check_records(now)
         for worker in self.workers.values():
+            self.check_deadlines(worker, now)
             if worker.state != BUSY or worker.confirmed or now < worker.deadline:
                 continue
             if worker.sends >= DISPATCH_SENDS:
-                self.write("dispatch_failed", worker.address, worker.task.task_id)
-                self.manager.requeue(worker.task)
-                worker.task = None
-                worker.state = JOINED
+                self.expire(worker, QUARANTINED, "dispatch_failed")
             else:
                 self.send(worker.packet, worker.address)
                 worker.sends = worker.sends + 1
@@ -196,6 +342,8 @@ class Hub:
         worker.timeout = RTO
         worker.deadline = now + RTO
         worker.last_beat = None
+        if task.task_id in self.expired_from and self.expired_from[task.task_id] != worker.worker_id:
+            self.reassigned.add(task.task_id)
         if self.first_dispatch is None:
             self.first_dispatch = now
         self.write("dispatch", worker.address, task.task_id, "attempt=" + str(task.attempt))
@@ -237,14 +385,14 @@ def main():
     parser.add_argument("--tasks", type=int, default=1000)
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--max-inflight", type=int, default=4)
-    parser.add_argument("--k", type=int, default=1)
+    parser.add_argument("--k", type=int, default=p.TOP_K)
     parser.add_argument("--base", type=int, default=1000000)
     parser.add_argument("--range-size", type=int, default=20000)
     parser.add_argument("--grace", type=float, default=GRACE)
     parser.add_argument("--log", default="results/hub.csv")
     args = parser.parse_args()
-    if args.k < 1 or args.k > 12 or args.k > args.range_size:
-        raise SystemExit("--k must be 1 to 12 and not larger than --range-size")
+    if args.k < 1 or args.k > p.MAX_ENTRIES or args.k > args.range_size:
+        raise SystemExit("--k must be 1 to 255 and not larger than --range-size")
 
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.bind((args.host, args.port))
@@ -263,6 +411,7 @@ def main():
     print("HUB_COMPLETE tasks=" + str(manager.completed)
           + " time_ms=" + str(time_ms)
           + " duplicates=" + str(hub.duplicates)
+          + " reassigned=" + str(len(hub.reassigned))
           + " longest_heartbeat_gap_ms=" + str(int(hub.longest_gap * 1000)))
 
 

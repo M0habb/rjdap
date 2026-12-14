@@ -12,6 +12,7 @@ RTO = 0.2
 MAX_RTO = 1.0
 JOIN_SENDS = 6
 RESULT_SENDS = 6
+NACK_BURSTS = 3
 ACTIVE_HEARTBEAT = 0.25
 IDLE_HEARTBEAT = 1.0
 SLICE_TIME = 0.005
@@ -19,7 +20,7 @@ HASHES_PER_CHECK = 128
 
 
 class Worker:
-    def __init__(self, sock, hub_address, k=1, log=None):
+    def __init__(self, sock, hub_address, k=p.TOP_K, log=None):
         self.sock = sock
         self.hub_address = hub_address
         self.k = k
@@ -35,7 +36,9 @@ class Worker:
         self.next_number = 0
         self.progress = 0
         self.best = []
-        self.result_packet = None
+        self.result_packets = []
+        self.fragment_id = 0
+        self.nack_bursts = 0
         self.result_sends = 0
         self.result_timeout = RTO
         self.result_deadline = 0.0
@@ -55,7 +58,7 @@ class Worker:
         self.write("send", message.task_id, "type=" + str(message.message_type) + " bytes=" + str(len(packet)))
 
     def send_heartbeat(self, now):
-        if self.computing or self.result_packet is not None:
+        if self.computing or self.result_packets:
             task_id = self.assignment[0]
             attempt = self.assignment[1]
             progress = self.progress
@@ -72,7 +75,7 @@ class Worker:
         if self.worker_id == 0:
             self.send_join(now)
             return
-        if self.result_packet is not None and now >= self.result_deadline:
+        if self.result_packets and now >= self.result_deadline:
             self.resend_result(now)
         if now >= self.next_heartbeat:
             self.send_heartbeat(now)
@@ -92,10 +95,10 @@ class Worker:
     def resend_result(self, now):
         if self.result_sends >= RESULT_SENDS:
             self.write("result_given_up", self.assignment[0])
-            self.result_packet = None
+            self.result_packets = []
             self.send_heartbeat(now)
             return
-        self.send(self.result_packet)
+        self.send_result()
         self.result_sends = self.result_sends + 1
         self.result_timeout = min(self.result_timeout * 2, MAX_RTO)
         self.result_deadline = now + self.result_timeout
@@ -123,6 +126,8 @@ class Worker:
             self.handle_dispatch(message, now)
         elif message.message_type == p.ACK_RESULT:
             self.handle_ack_result(message, now)
+        elif message.message_type == p.FRAGMENT_NACK:
+            self.handle_nack(message)
 
     def handle_dispatch(self, message, now):
         start, end, assign_seq = p.unpack_dispatch(message.payload)
@@ -143,7 +148,7 @@ class Worker:
         self.next_number = start
         self.progress = 0
         self.best = []
-        self.result_packet = None
+        self.result_packets = []
         self.send_ack_dispatch(message)
         self.next_heartbeat = min(self.next_heartbeat, now + ACTIVE_HEARTBEAT)
         self.write("compute_start", message.task_id)
@@ -153,12 +158,31 @@ class Worker:
         self.send(p.encode(ack))
 
     def handle_ack_result(self, message, now):
-        if self.result_packet is None:
+        if not self.is_current_result(message):
             return
-        if message.task_id != self.assignment[0] or message.attempt != self.assignment[1]:
-            return
-        self.result_packet = None
+        self.result_packets = []
         self.send_heartbeat(now)
+
+    def is_current_result(self, message):
+        if not self.result_packets:
+            return False
+        return message.task_id == self.assignment[0] and message.attempt == self.assignment[1]
+
+    def handle_nack(self, message):
+        # A NACK resends only the missing packets and never touches the full-result timer.
+        if not self.is_current_result(message) or message.fragment_id != self.fragment_id:
+            return
+        if len(self.result_packets) == 1 or self.nack_bursts >= NACK_BURSTS:
+            return
+        missing = p.unpack_nack(message.payload)
+        for index in missing:
+            if index >= len(self.result_packets):
+                self.write("bad_nack", message.task_id)
+                return
+        self.nack_bursts = self.nack_bursts + 1
+        self.write("nack_burst", message.task_id, "missing=" + str(missing))
+        for index in missing:
+            self.send(self.result_packets[index])
 
     def add_number(self, number):
         digest = hashlib.sha256(str(number).encode("ascii")).digest()
@@ -189,13 +213,34 @@ class Worker:
         for digest, number in self.best:
             entries.append((number, digest))
         payload = p.pack_result(p.STATUS_OK, entries)
-        self.result_packet = p.encode(p.Message(p.TASK_RESULT, task_id, self.worker_id, attempt, payload))
+        self.result_packets = self.make_result_packets(task_id, attempt, payload)
+        self.nack_bursts = 0
         self.computing = False
         self.write("compute_end", task_id)
-        self.send(self.result_packet)
+        self.send_result()
         self.result_sends = 1
         self.result_timeout = RTO
         self.result_deadline = now + RTO
+
+    def make_result_packets(self, task_id, attempt, payload):
+        chunks = []
+        for offset in range(0, len(payload), p.MAX_PAYLOAD_SIZE):
+            chunks.append(payload[offset:offset + p.MAX_PAYLOAD_SIZE])
+        fragment_id = 0
+        if len(chunks) > 1:
+            # Fragment_ID is 16 bits and 0 means "not fragmented", so it wraps back to 1.
+            self.fragment_id = self.fragment_id % 65535 + 1
+            fragment_id = self.fragment_id
+        packets = []
+        for index in range(len(chunks)):
+            message = p.Message(p.TASK_RESULT, task_id, self.worker_id, attempt, chunks[index],
+                                fragment_id, index, len(chunks))
+            packets.append(p.encode(message))
+        return packets
+
+    def send_result(self):
+        for packet in self.result_packets:
+            self.send(packet)
 
     def receive(self, wait):
         for count in range(50):
@@ -226,12 +271,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=9000)
-    parser.add_argument("--k", type=int, default=1)
+    parser.add_argument("--k", type=int, default=p.TOP_K)
     parser.add_argument("--log", default="results/worker.csv")
     parser.add_argument("--stop-file", default=None)
     args = parser.parse_args()
-    if args.k < 1 or args.k > 12:
-        raise SystemExit("--k must be 1 to 12")
+    if args.k < 1 or args.k > p.MAX_ENTRIES:
+        raise SystemExit("--k must be 1 to " + str(p.MAX_ENTRIES))
 
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.bind(("", 0))

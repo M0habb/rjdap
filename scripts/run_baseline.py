@@ -25,7 +25,7 @@ def main():
     parser.add_argument("--port", type=int, default=9001)
     parser.add_argument("--tasks", type=int, default=1000)
     parser.add_argument("--workers", type=int, default=4)
-    parser.add_argument("--k", type=int, default=1)
+    parser.add_argument("--k", type=int, default=32)
     parser.add_argument("--range-size", type=int, default=20000)
     parser.add_argument("--grace", type=float, default=6.5)
     parser.add_argument("--results", type=Path, default=ROOT / "results" / "baseline")

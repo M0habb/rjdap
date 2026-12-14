@@ -120,8 +120,8 @@ class HubDispatchTests(unittest.TestCase):
     def test_an_unconfirmed_dispatch_is_sent_four_times_then_requeued(self):
         hub, sock = make_hub(tasks=4)
         four_ready(hub)
-        for second in range(1, 8):
-            hub.check_timers(float(second))
+        for tenth in range(1, 30):
+            hub.check_timers(tenth / 10)
         copies = [raw for raw, m in zip(sock.raw, sock.sent) if m.message_type == p.TASK_DISPATCH and m.task_id == 1]
         self.assertEqual(len(copies), 4)
         self.assertEqual(len(set(copies)), 1)
@@ -132,7 +132,7 @@ class HubDispatchTests(unittest.TestCase):
         four_ready(hub)
         hub.handle(p.encode(p.Message(p.ACK_DISPATCH, 1, 1, 1)), address(1), 0.0)
         sock.sent.clear()
-        hub.check_timers(5.0)
+        hub.check_timers(2.0)
         self.assertNotIn(1, [m.task_id for m in sock.of_type(p.TASK_DISPATCH)])
 
     def test_a_repeated_result_is_registered_once(self):
@@ -178,7 +178,7 @@ class WorkerDispatchTests(unittest.TestCase):
         compute_all(node)
         node.handle(dispatch(2, 1, 2), HUB, 0.0)
         self.assertTrue(node.computing)
-        self.assertIsNone(node.result_packet)
+        self.assertEqual(node.result_packets, [])
 
     def test_result_is_resent_until_acknowledged(self):
         node, sock = make_worker()
@@ -188,7 +188,7 @@ class WorkerDispatchTests(unittest.TestCase):
         self.assertEqual(len(sock.of_type(p.TASK_RESULT)), 2)
         ack = p.Message(p.ACK_RESULT, 1, 1, 1, p.pack_ack_result(p.ACK_ACCEPTED))
         node.handle(p.encode(ack), HUB, 0.0)
-        self.assertIsNone(node.result_packet)
+        self.assertEqual(node.result_packets, [])
         self.assertEqual(sock.sent[-1].message_type, p.HEARTBEAT)
         self.assertEqual(sock.sent[-1].task_id, 0)
 
@@ -199,7 +199,7 @@ class WorkerDispatchTests(unittest.TestCase):
         for number in range(10):
             node.tick(node.result_deadline + 0.01)
         self.assertEqual(len(sock.of_type(p.TASK_RESULT)), 6)
-        self.assertIsNone(node.result_packet)
+        self.assertEqual(node.result_packets, [])
 
 
 class ComputeTests(unittest.TestCase):
