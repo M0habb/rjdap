@@ -5,10 +5,9 @@ import time
 
 import protocol as p
 from eventlog import EventLog
+from rtt import RttEstimator
 from task_manager import ASSIGNED, TaskManager
 
-RTO = 0.2
-MAX_RTO = 1.0
 DISPATCH_SENDS = 4
 SETUP_DEADLINE = 15.0
 GRACE = 6.5
@@ -36,7 +35,8 @@ class WorkerRecord:
         self.assign_seq = 0
         self.packet = b""
         self.sends = 0
-        self.timeout = RTO
+        self.rtt = RttEstimator()
+        self.sent_at = 0.0
         self.deadline = 0.0
         self.confirmed = False
         self.last_beat = None
@@ -122,6 +122,7 @@ class Hub:
             self.handle_heartbeat(worker, message, now)
         elif message.message_type == p.ACK_DISPATCH:
             if self.matches(worker, message):
+                self.measure(worker, message.task_id, now)
                 self.confirm(worker, 0, now)
         elif message.message_type == p.TASK_RESULT:
             self.handle_result(worker, message, now)
@@ -137,6 +138,16 @@ class Hub:
             worker.confirmed = True
             worker.last_progress = progress
             worker.lease_deadline = now + LEASE
+
+    def measure(self, worker, task_id, now):
+        # Karn's rule: only the ACK of a dispatch that was sent once is measured.
+        # An ACK that arrives after the dispatch is already confirmed is ignored.
+        if worker.confirmed or worker.sends != 1:
+            return
+        seconds = now - worker.sent_at
+        worker.rtt.sample(seconds)
+        self.write("rtt_sample", worker.address, task_id,
+                   "sample_ms=" + str(round(seconds * 1000)) + " rto_ms=" + str(round(worker.rtt.rto * 1000)))
 
     def handle_join(self, address, now):
         worker = self.workers.get(address)
@@ -298,13 +309,13 @@ class Hub:
             self.check_deadlines(worker, now)
             if worker.state != BUSY or worker.confirmed or now < worker.deadline:
                 continue
+            worker.rtt.backoff()
             if worker.sends >= DISPATCH_SENDS:
                 self.expire(worker, QUARANTINED, "dispatch_failed")
             else:
                 self.send(worker.packet, worker.address)
                 worker.sends = worker.sends + 1
-                worker.timeout = min(worker.timeout * 2, MAX_RTO)
-                worker.deadline = now + worker.timeout
+                worker.deadline = now + worker.rtt.rto
 
     def assign(self, now):
         ready = 0
@@ -339,8 +350,8 @@ class Hub:
         worker.state = BUSY
         worker.confirmed = False
         worker.sends = 1
-        worker.timeout = RTO
-        worker.deadline = now + RTO
+        worker.sent_at = now
+        worker.deadline = now + worker.rtt.rto
         worker.last_beat = None
         if task.task_id in self.expired_from and self.expired_from[task.task_id] != worker.worker_id:
             self.reassigned.add(task.task_id)

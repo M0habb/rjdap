@@ -7,9 +7,8 @@ import time
 
 import protocol as p
 from eventlog import EventLog
+from rtt import RttEstimator
 
-RTO = 0.2
-MAX_RTO = 1.0
 JOIN_SENDS = 6
 RESULT_SENDS = 6
 NACK_BURSTS = 3
@@ -28,7 +27,8 @@ class Worker:
         self.worker_id = 0
         self.failed = False
         self.join_sends = 0
-        self.join_timeout = RTO
+        self.rtt = RttEstimator()    # for the Hub
+        self.join_sent_at = 0.0
         self.join_deadline = 0.0
         self.assign_seq = 0
         self.assignment = None
@@ -40,7 +40,7 @@ class Worker:
         self.fragment_id = 0
         self.nack_bursts = 0
         self.result_sends = 0
-        self.result_timeout = RTO
+        self.result_sent_at = 0.0
         self.result_deadline = 0.0
         self.next_heartbeat = 0.0
 
@@ -83,16 +83,25 @@ class Worker:
     def send_join(self, now):
         if now < self.join_deadline:
             return
+        if self.join_sends > 0:
+            self.rtt.backoff()    # the last JOIN timed out
         if self.join_sends >= JOIN_SENDS:
             self.failed = True
             self.write("join_failed")
             return
         self.send(p.encode(p.Message(p.WORKER_JOIN)))
         self.join_sends = self.join_sends + 1
-        self.join_deadline = now + self.join_timeout
-        self.join_timeout = min(self.join_timeout * 2, MAX_RTO)
+        self.join_sent_at = now
+        self.join_deadline = now + self.rtt.rto
+
+    def measure(self, sent_at, task_id, now):
+        seconds = now - sent_at
+        self.rtt.sample(seconds)
+        self.write("rtt_sample", task_id,
+                   "sample_ms=" + str(round(seconds * 1000)) + " rto_ms=" + str(round(self.rtt.rto * 1000)))
 
     def resend_result(self, now):
+        self.rtt.backoff()
         if self.result_sends >= RESULT_SENDS:
             self.write("result_given_up", self.assignment[0])
             self.result_packets = []
@@ -100,8 +109,7 @@ class Worker:
             return
         self.send_result()
         self.result_sends = self.result_sends + 1
-        self.result_timeout = min(self.result_timeout * 2, MAX_RTO)
-        self.result_deadline = now + self.result_timeout
+        self.result_deadline = now + self.rtt.rto
 
     def handle(self, packet, address, now):
         if address != self.hub_address:
@@ -116,6 +124,8 @@ class Worker:
         if self.worker_id == 0:
             if message.message_type == p.JOIN_ACK:
                 self.worker_id = message.worker_id
+                if self.join_sends == 1:    # Karn's rule
+                    self.measure(self.join_sent_at, 0, now)
                 print("Joined as worker", self.worker_id)
                 self.send_heartbeat(now)
             return
@@ -160,6 +170,9 @@ class Worker:
     def handle_ack_result(self, message, now):
         if not self.is_current_result(message):
             return
+        # Karn's rule: no sample if the result or any of its fragments was sent again.
+        if self.result_sends == 1 and self.nack_bursts == 0:
+            self.measure(self.result_sent_at, message.task_id, now)
         self.result_packets = []
         self.send_heartbeat(now)
 
@@ -219,8 +232,8 @@ class Worker:
         self.write("compute_end", task_id)
         self.send_result()
         self.result_sends = 1
-        self.result_timeout = RTO
-        self.result_deadline = now + RTO
+        self.result_sent_at = now
+        self.result_deadline = now + self.rtt.rto
 
     def make_result_packets(self, task_id, attempt, payload):
         chunks = []
