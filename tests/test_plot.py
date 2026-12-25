@@ -11,7 +11,7 @@ import plot
 
 
 def make_run(root, scenario, seed, time_ms, status="PASS", range_size=5000, summary=True):
-    folder = root / scenario / ("20261219_000000_seed" + str(seed))
+    folder = root / scenario / ("20261225_000000_seed" + str(seed))
     folder.mkdir(parents=True)
     metadata = {"scenario": scenario, "seed": seed, "config": {"range_size": range_size},
                 "timers": {"lease_s": 3.0}, "source_sha256": {"server.py": "a"}}
