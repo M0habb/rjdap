@@ -1,80 +1,76 @@
-"""Run the Baseline local scenario: one server and four deterministic clients."""
-
-from __future__ import annotations
-
 import argparse
 import csv
 import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
-
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 
 
-def main() -> int:
+def count_compute_starts(folder, workers):
+    starts = []
+    for number in range(1, workers + 1):
+        path = folder / ("worker" + str(number) + ".csv")
+        with path.open(newline="", encoding="utf-8") as file:
+            for row in csv.DictReader(file):
+                if row["event"] == "compute_start":
+                    starts.append(row["task_id"])
+    return starts
+
+
+def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=9001)
     parser.add_argument("--tasks", type=int, default=1000)
     parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--k", type=int, default=32)
+    parser.add_argument("--range-size", type=int, default=20000)
+    parser.add_argument("--grace", type=float, default=6.5)
     parser.add_argument("--results", type=Path, default=ROOT / "results" / "baseline")
     args = parser.parse_args()
-    if args.tasks < 1 or args.workers < 1 or args.tasks % args.workers:
-        raise SystemExit("--tasks must be positive and divisible by --workers")
-    args.results.mkdir(parents=True, exist_ok=True)
-    server_log = args.results / "server.csv"
-    server = subprocess.Popen(
-        [sys.executable, str(SRC / "server.py"), "--port", str(args.port), "--expected-data", str(args.tasks), "--log", str(server_log)],
-        cwd=SRC,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-    )
+
+    folder = args.results.resolve() / datetime.now().strftime("%Y%m%d_%H%M%S")
+    folder.mkdir(parents=True)
+    stop_file = folder / "stop"
+
+    hub = subprocess.Popen(
+        [sys.executable, str(SRC / "server.py"), "--port", str(args.port),
+         "--tasks", str(args.tasks), "--workers", str(args.workers), "--k", str(args.k),
+         "--range-size", str(args.range_size), "--grace", str(args.grace),
+         "--log", str(folder / "hub.csv")],
+        stdout=subprocess.PIPE, text=True)
+    workers = []
     try:
-        ready = server.stdout.readline().strip() if server.stdout else ""
-        if not ready.startswith("SERVER_READY"):
-            raise RuntimeError(f"server did not start: {ready}")
-        per_worker = args.tasks // args.workers
-        for worker in range(args.workers):
-            subprocess.run(
-                [
-                    sys.executable,
-                    str(SRC / "client.py"),
-                    "--port",
-                    str(args.port),
-                    "--name",
-                    f"baseline-{worker + 1}",
-                    "--start",
-                    str(worker * per_worker + 1),
-                    "--count",
-                    str(per_worker),
-                    "--log",
-                    str(args.results / f"client_{worker + 1}.csv"),
-                ],
-                cwd=SRC,
-                check=True,
-                capture_output=True,
-                text=True,
-            )
-        complete = server.communicate(timeout=10)[0]
-        if "SERVER_COMPLETE" not in complete:
-            raise RuntimeError(f"server did not complete: {complete}")
+        ready = hub.stdout.readline().strip()
+        if not ready.startswith("HUB_READY"):
+            raise SystemExit("the Hub did not start")
+        for number in range(1, args.workers + 1):
+            workers.append(subprocess.Popen(
+                [sys.executable, str(SRC / "worker.py"), "--port", str(args.port), "--k", str(args.k),
+                 "--log", str(folder / ("worker" + str(number) + ".csv")),
+                 "--stop-file", str(stop_file)],
+                stdout=subprocess.DEVNULL))
+        output = hub.communicate(timeout=900)[0]
+        print(output, end="")
     finally:
-        if server.poll() is None:
-            server.terminate()
-            server.wait(timeout=5)
-    rows = list(csv.DictReader(server_log.open(newline="", encoding="utf-8")))
-    received = [row for row in rows if row["event"] == "data_received" and row["detail"] == "accepted"]
-    if len(received) != args.tasks:
-        raise RuntimeError(f"expected {args.tasks} unique DATA records, found {len(received)}")
-    expected_logs = [server_log, *[args.results / f"client_{i}.csv" for i in range(1, args.workers + 1)]]
-    missing = [str(path) for path in expected_logs if not path.exists()]
-    if missing:
-        raise RuntimeError(f"missing logs: {', '.join(missing)}")
-    print(f"BASELINE_PASS tasks={len(received)} workers={args.workers} logs={args.results}")
-    return 0
+        stop_file.touch()
+        for worker in workers:
+            try:
+                worker.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                worker.kill()
+        if hub.poll() is None:
+            hub.kill()
+
+    if hub.returncode != 0 or "HUB_COMPLETE tasks=" + str(args.tasks) + " " not in output:
+        raise SystemExit("BASELINE_FAIL: the Hub did not complete every task")
+    starts = count_compute_starts(folder, args.workers)
+    repeated = len(starts) - len(set(starts))
+    print("BASELINE_PASS tasks=" + str(args.tasks) + " compute_starts=" + str(len(starts))
+          + " duplicate_executions=" + str(repeated) + " logs=" + str(folder))
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()
