@@ -5,10 +5,9 @@ import time
 
 import protocol as p
 from eventlog import EventLog
+from rtt import RttEstimator
 from task_manager import ASSIGNED, TaskManager
 
-RTO = 0.2
-MAX_RTO = 1.0
 DISPATCH_SENDS = 4
 SETUP_DEADLINE = 15.0
 GRACE = 6.5
@@ -36,7 +35,8 @@ class WorkerRecord:
         self.assign_seq = 0
         self.packet = b""
         self.sends = 0
-        self.timeout = RTO
+        self.rtt = RttEstimator()
+        self.sent_at = 0.0
         self.deadline = 0.0
         self.confirmed = False
         self.last_beat = None
@@ -46,11 +46,10 @@ class WorkerRecord:
 
 
 class FragmentRecord:
-    # One result that has only partly arrived.
     def __init__(self, address, count, now):
         self.address = address
         self.count = count
-        self.parts = {}    # fragment index -> payload bytes
+        self.parts = {}
         self.first_seen = now
         self.next_nack = now + NACK_WAIT
         self.rounds = 0
@@ -66,8 +65,7 @@ class Hub:
         self.grace = grace
         self.log = log
         self.workers = {}
-        self.records = {}    # (worker_id, task_id, attempt, fragment_id) -> FragmentRecord
-        # 2 header bytes and 40 bytes per entry, split into packets (rounded up).
+        self.records = {}
         result_size = 2 + k * p.ENTRY_LAYOUT.size
         self.fragment_count = (result_size + p.MAX_PAYLOAD_SIZE - 1) // p.MAX_PAYLOAD_SIZE
         self.next_worker_id = 1
@@ -77,8 +75,8 @@ class Hub:
         self.finished_at = None
         self.duplicates = 0
         self.longest_gap = 0.0
-        self.expired_from = {}    # task_id -> worker_id that timed out on it
-        self.reassigned = set()   # task_ids later given to a different worker
+        self.expired_from = {}
+        self.reassigned = set()
 
     def write(self, event, address=None, task_id=0, detail=""):
         if self.log is None:
@@ -114,7 +112,6 @@ class Hub:
             self.write("drop", address, message.task_id, "unknown sender")
             return
 
-        # Apply any deadline that has already passed before the packet can change state.
         self.check_deadlines(worker, now)
         worker.last_seen = now
 
@@ -122,6 +119,7 @@ class Hub:
             self.handle_heartbeat(worker, message, now)
         elif message.message_type == p.ACK_DISPATCH:
             if self.matches(worker, message):
+                self.measure(worker, message.task_id, now)
                 self.confirm(worker, 0, now)
         elif message.message_type == p.TASK_RESULT:
             self.handle_result(worker, message, now)
@@ -132,11 +130,18 @@ class Hub:
         return worker.task.task_id == message.task_id and worker.task.attempt == message.attempt
 
     def confirm(self, worker, progress, now):
-        # Only the first confirmation starts the lease; repeats change nothing.
         if not worker.confirmed:
             worker.confirmed = True
             worker.last_progress = progress
             worker.lease_deadline = now + LEASE
+
+    def measure(self, worker, task_id, now):
+        if worker.confirmed or worker.sends != 1:
+            return
+        seconds = now - worker.sent_at
+        worker.rtt.sample(seconds)
+        self.write("rtt_sample", worker.address, task_id,
+                   "sample_ms=" + str(round(seconds * 1000)) + " rto_ms=" + str(round(worker.rtt.rto * 1000)))
 
     def handle_join(self, address, now):
         worker = self.workers.get(address)
@@ -151,7 +156,6 @@ class Hub:
 
     def handle_heartbeat(self, worker, message, now):
         if message.task_id == 0:
-            # A BUSY worker stays BUSY: this beat may have overtaken its result.
             if worker.state in (JOINED, QUARANTINED, DEAD):
                 worker.state = AVAILABLE
                 self.write("ready", worker.address, detail="worker_id=" + str(worker.worker_id))
@@ -183,7 +187,6 @@ class Hub:
                 worker.state = AVAILABLE
             else:
                 worker.state = QUARANTINED
-                # An error is not a timeout, so the next assignment is not counted.
                 self.expired_from.pop(message.task_id, None)
 
         if self.manager.all_done() and self.finished_at is None:
@@ -196,7 +199,6 @@ class Hub:
         self.send(p.encode(ack), worker.address)
 
     def reassemble(self, worker, message, now):
-        # Returns the whole result once every fragment is here, otherwise None.
         if message.fragment_count != self.fragment_count:
             self.write("drop", worker.address, message.task_id, "wrong fragment count")
             return None
@@ -229,7 +231,6 @@ class Hub:
         return p.Message(p.TASK_RESULT, message.task_id, message.worker_id, message.attempt, payload)
 
     def make_room(self, worker_id):
-        # Before adding a record, evict the oldest one if a limit has been reached.
         own = []
         for key in self.records:
             if key[0] == worker_id:
@@ -251,7 +252,6 @@ class Hub:
         self.write(reason, record.address, key[1], "fragment_id=" + str(key[3]))
 
     def check_records(self, now):
-        # list() because discard() changes the dictionary while we loop.
         for key, record in list(self.records.items()):
             if now >= record.first_seen + RECORD_LIFETIME:
                 self.discard(key, "reassembly_timeout")
@@ -286,7 +286,6 @@ class Hub:
         worker.state = new_state
 
     def check_deadlines(self, worker, now):
-        # Liveness comes first, so a crashed worker is logged as dead, not quarantined.
         if worker.state != DEAD and now >= worker.last_seen + LIVENESS:
             self.expire(worker, DEAD, "worker_dead")
         elif worker.state == BUSY and worker.confirmed and now >= worker.lease_deadline:
@@ -298,13 +297,13 @@ class Hub:
             self.check_deadlines(worker, now)
             if worker.state != BUSY or worker.confirmed or now < worker.deadline:
                 continue
+            worker.rtt.backoff()
             if worker.sends >= DISPATCH_SENDS:
                 self.expire(worker, QUARANTINED, "dispatch_failed")
             else:
                 self.send(worker.packet, worker.address)
                 worker.sends = worker.sends + 1
-                worker.timeout = min(worker.timeout * 2, MAX_RTO)
-                worker.deadline = now + worker.timeout
+                worker.deadline = now + worker.rtt.rto
 
     def assign(self, now):
         ready = 0
@@ -339,8 +338,8 @@ class Hub:
         worker.state = BUSY
         worker.confirmed = False
         worker.sends = 1
-        worker.timeout = RTO
-        worker.deadline = now + RTO
+        worker.sent_at = now
+        worker.deadline = now + worker.rtt.rto
         worker.last_beat = None
         if task.task_id in self.expired_from and self.expired_from[task.task_id] != worker.worker_id:
             self.reassigned.add(task.task_id)
