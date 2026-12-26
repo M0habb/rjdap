@@ -1,0 +1,2225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>RJDAP v1.2 — Visual Diagram Presentation (official_25dec)</title>
+<style>
+  :root {
+    --navy: #0b1f3a;
+    --navy-mid: #133159;
+    --blue: #1d5fa7;
+    --blue-light: #edf4fc;
+    --teal: #0d7a64;
+    --teal-light: #e6f6f2;
+    --amber: #b95c07;
+    --amber-light: #fef4e6;
+    --red: #b92b1e;
+    --red-light: #fdecea;
+    --purple: #573b9e;
+    --purple-light: #f2eefb;
+    --slate: #1e293b;
+    --muted: #475569;
+    --subtle: #64748b;
+    --border: #cbd5e1;
+    --surface: #f8fafc;
+    --white: #ffffff;
+    --slide-w: 1280px;
+    --slide-h: 720px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    font-family: 'Segoe UI', 'Inter', system-ui, -apple-system, sans-serif;
+    background: #091526;
+    color: var(--slate);
+    overflow: hidden;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* ===== TOP CONTROL BAR ===== */
+  .topbar {
+    position: fixed; top: 0; left: 0; right: 0; height: 48px; z-index: 100;
+    background: rgba(9, 21, 38, 0.94);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid rgba(255,255,255,0.1);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 20px; color: #e2e8f0;
+  }
+  .topbar-left { display: flex; align-items: center; gap: 12px; }
+  .brand-pill {
+    background: linear-gradient(135deg, #1d5fa7, #0d7a64);
+    color: #fff; font-weight: 800; font-size: 12px; letter-spacing: 0.6px;
+    padding: 4px 10px; border-radius: 6px;
+  }
+  .deck-title { font-size: 13px; font-weight: 600; color: #cbd5e1; }
+  .topbar-center { display: flex; align-items: center; gap: 6px; }
+  .nav-btn {
+    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14);
+    color: #f8fafc; font-size: 12px; font-weight: 600; padding: 5px 11px;
+    border-radius: 6px; cursor: pointer; transition: all 0.15s ease;
+  }
+  .nav-btn:hover { background: #1d5fa7; border-color: #60a5fa; }
+  .nav-btn.active { background: #0d7a64; border-color: #34d399; }
+  .slide-counter {
+    font-family: 'Cascadia Code', Consolas, monospace;
+    font-size: 12px; font-weight: 700; color: #93c5fd;
+    padding: 0 10px; min-width: 64px; text-align: center;
+  }
+  .topbar-right { display: flex; align-items: center; gap: 6px; }
+
+  .progress-track {
+    position: fixed; top: 48px; left: 0; right: 0; height: 3px;
+    background: rgba(255,255,255,0.08); z-index: 100;
+  }
+  .progress-fill {
+    height: 100%; width: 9%;
+    background: linear-gradient(90deg, #38bdf8, #34d399);
+    transition: width 0.25s cubic-bezier(.4,0,.2,1);
+  }
+
+  /* ===== STAGE ===== */
+  .stage {
+    position: fixed; top: 51px; left: 0; right: 0; bottom: 0;
+    display: flex; align-items: center; justify-content: center;
+    padding: 14px 22px 18px 22px;
+    overflow: hidden;
+  }
+  .slide-scaler {
+    width: var(--slide-w); height: var(--slide-h);
+    transform-origin: center center; position: relative;
+  }
+
+  /* ===== SLIDE ===== */
+  .slide {
+    width: var(--slide-w); height: var(--slide-h);
+    background: var(--white);
+    border-radius: 14px;
+    box-shadow: 0 24px 64px rgba(0,0,0,0.48), 0 0 0 1px rgba(255,255,255,0.08);
+    padding: 26px 36px 20px 36px;
+    display: none; flex-direction: column; justify-content: space-between;
+    position: absolute; top: 0; left: 0; overflow: hidden;
+  }
+  .slide.active { display: flex; animation: slideIn 0.22s ease-out; }
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ===== OVERVIEW MODE ===== */
+  body.overview-mode { overflow-y: auto; }
+  body.overview-mode .stage {
+    position: static; padding: 72px 28px 40px 28px;
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+    gap: 24px; align-items: start;
+  }
+  body.overview-mode .slide-scaler { width: auto; height: auto; transform: none !important; display: contents; }
+  body.overview-mode .slide {
+    display: flex !important; position: relative;
+    width: var(--slide-w); height: var(--slide-h);
+    transform: scale(0.31); transform-origin: top left;
+    margin-bottom: calc(var(--slide-h) * -0.69);
+    margin-right: calc(var(--slide-w) * -0.69);
+    cursor: pointer; animation: none;
+  }
+  body.overview-mode .slide:hover { box-shadow: 0 0 0 10px #38bdf8, 0 20px 50px rgba(0,0,0,0.5); }
+
+  /* ===== SLIDE HEADER & FOOTER ===== */
+  .s-header {
+    display: flex; align-items: flex-end; justify-content: space-between;
+    border-bottom: 2.5px solid var(--navy); padding-bottom: 8px; margin-bottom: 12px; gap: 16px;
+  }
+  .s-header-left { display: flex; align-items: center; gap: 12px; }
+  .s-num {
+    background: var(--navy); color: #fff;
+    font-family: 'Cascadia Code', Consolas, monospace;
+    font-size: 13px; font-weight: 800; padding: 5px 11px; border-radius: 7px; letter-spacing: 0.6px;
+  }
+  .s-title { font-size: 23.5px; font-weight: 800; color: var(--navy); line-height: 1.12; letter-spacing: -0.3px; }
+  .s-sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; font-weight: 500; }
+  .s-tag {
+    font-family: 'Cascadia Code', Consolas, monospace;
+    font-size: 11.5px; font-weight: 700; color: var(--blue);
+    background: var(--blue-light); border: 1px solid #93c5fd;
+    padding: 4px 11px; border-radius: 99px; white-space: nowrap;
+  }
+  .s-tag.teal { color: var(--teal); background: var(--teal-light); border-color: #6ee7b7; }
+  .s-tag.amber { color: var(--amber); background: var(--amber-light); border-color: #fcd34d; }
+  .s-tag.red { color: var(--red); background: var(--red-light); border-color: #fca5a5; }
+  .s-tag.purple { color: var(--purple); background: var(--purple-light); border-color: #c4b5fd; }
+
+  .s-body { flex: 1; display: flex; flex-direction: column; min-height: 0; gap: 12px; }
+  .s-footer {
+    display: flex; justify-content: space-between; align-items: center;
+    border-top: 1px solid #e2e8f0; padding-top: 7px; margin-top: 8px;
+    font-size: 11.2px; color: var(--subtle); font-weight: 500;
+  }
+  .s-footer strong { color: var(--navy); }
+
+  /* ===== HERO SLIDE ===== */
+  .slide.hero-slide {
+    background: linear-gradient(135deg, #07172e 0%, #0f2c52 55%, #123c69 100%);
+    color: #fff; padding: 36px 46px 26px 46px;
+  }
+  .hero-glow {
+    position: absolute; width: 540px; height: 540px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(13,122,100,0.28) 0%, rgba(13,122,100,0) 70%);
+    top: -140px; right: -80px; pointer-events: none;
+  }
+  .hero-glow-2 {
+    position: absolute; width: 460px; height: 460px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(29,95,167,0.32) 0%, rgba(29,95,167,0) 70%);
+    bottom: -160px; left: -60px; pointer-events: none;
+  }
+  .hero-top { display: flex; justify-content: space-between; align-items: center; position: relative; z-index: 2; }
+  .hero-course {
+    font-size: 12.5px; font-weight: 700; letter-spacing: 1.3px; text-transform: uppercase;
+    color: #7dd3fc; background: rgba(56,189,248,0.12); border: 1px solid rgba(125,211,252,0.3);
+    padding: 5px 13px; border-radius: 99px;
+  }
+  .hero-badges { display: flex; gap: 8px; }
+  .hero-badge {
+    font-family: 'Cascadia Code', Consolas, monospace; font-size: 11.5px; font-weight: 700;
+    padding: 5px 12px; border-radius: 99px; background: rgba(255,255,255,0.1);
+    border: 1px solid rgba(255,255,255,0.22); color: #f8fafc;
+  }
+  .hero-badge.pass { background: rgba(13,122,100,0.88); border-color: #34d399; }
+
+  .hero-grid {
+    display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 26px; align-items: center;
+    position: relative; z-index: 2; margin-top: 6px;
+  }
+  .hero-main h1 {
+    font-size: 54px; font-weight: 900; letter-spacing: -1px; line-height: 1.03;
+    background: linear-gradient(90deg, #ffffff 0%, #bae6fd 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .hero-main .hero-subtitle { font-size: 20px; font-weight: 600; color: #e2e8f0; margin-top: 8px; }
+  .hero-main .hero-desc { font-size: 14px; color: #cbd5e1; margin-top: 10px; line-height: 1.48; }
+
+  .hero-diagram-box {
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.18);
+    border-radius: 12px; padding: 12px;
+    backdrop-filter: blur(6px);
+  }
+
+  .hero-pillars {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px;
+    position: relative; z-index: 2; margin-top: 12px;
+  }
+  .pillar {
+    background: rgba(255,255,255,0.07);
+    border: 1px solid rgba(255,255,255,0.16);
+    border-top: 4px solid #38bdf8;
+    border-radius: 10px; padding: 12px 14px;
+  }
+  .pillar.t { border-top-color: #34d399; }
+  .pillar.a { border-top-color: #fbbf24; }
+  .pillar.p { border-top-color: #c084fc; }
+  .pillar .p-val { font-family: 'Cascadia Code', Consolas, monospace; font-size: 22px; font-weight: 800; color: #fff; }
+  .pillar .p-lbl { font-size: 12.5px; font-weight: 700; color: #bae6fd; margin-top: 2px; }
+  .pillar.t .p-lbl { color: #6ee7b7; }
+  .pillar.a .p-lbl { color: #fde68a; }
+  .pillar.p .p-lbl { color: #e9d5ff; }
+  .pillar .p-sub { font-size: 11.2px; color: #cbd5e1; margin-top: 4px; line-height: 1.35; }
+
+  .hero-foot {
+    display: flex; justify-content: space-between; align-items: flex-end;
+    border-top: 1px solid rgba(255,255,255,0.15); padding-top: 12px;
+    position: relative; z-index: 2; font-size: 12.5px; color: #cbd5e1;
+  }
+  .hero-foot strong { color: #fde68a; }
+
+  /* ===== LAYOUT UTILITIES ===== */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; flex: 1; min-height: 0; }
+  .grid-2-wide { display: grid; grid-template-columns: 1.25fr 0.75fr; gap: 14px; flex: 1; min-height: 0; }
+  .grid-2-right { display: grid; grid-template-columns: 0.88fr 1.12fr; gap: 14px; flex: 1; min-height: 0; }
+
+  .card {
+    background: var(--surface); border: 1.5px solid var(--border);
+    border-radius: 10px; padding: 10px 13px;
+    display: flex; flex-direction: column; gap: 6px; min-height: 0;
+  }
+  .card.white { background: #fff; }
+  .card.navy { border-top: 4px solid var(--navy); }
+  .card.blue { border-top: 4px solid var(--blue); }
+  .card.teal { border-top: 4px solid var(--teal); }
+  .card.amber { border-top: 4px solid var(--amber); }
+  .card.red { border-top: 4px solid var(--red); }
+  .card.purple { border-top: 4px solid var(--purple); }
+
+  .card-h {
+    font-size: 13.5px; font-weight: 800; color: var(--navy);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .card-h .mono-tag {
+    font-family: 'Cascadia Code', Consolas, monospace;
+    font-size: 10.5px; font-weight: 700; padding: 2px 8px;
+    border-radius: 99px; background: #e2e8f0; color: var(--navy);
+  }
+
+  .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .kpi-box {
+    background: #f8fafc; border: 1.5px solid var(--border); border-left: 4px solid var(--navy);
+    border-radius: 8px; padding: 7px 12px;
+  }
+  .kpi-box.teal { border-left-color: var(--teal); background: #f0fdfa; }
+  .kpi-box.blue { border-left-color: var(--blue); background: #eff6ff; }
+  .kpi-box.amber { border-left-color: var(--amber); background: #fffbeb; }
+  .kpi-box.red { border-left-color: var(--red); background: #fef2f2; }
+  .kpi-box .kv { font-family: 'Cascadia Code', Consolas, monospace; font-size: 18px; font-weight: 800; color: var(--navy); }
+  .kpi-box .kl { font-size: 11px; font-weight: 700; color: var(--muted); margin-top: 1px; }
+
+  .svg-box {
+    background: #fff; border: 1.5px solid var(--border); border-radius: 10px;
+    padding: 6px 8px; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; flex: 1; min-height: 0; overflow: hidden;
+  }
+  .svg-box.flat { border: none; padding: 0; background: transparent; }
+  .svg-box svg { width: 100%; height: 100%; max-height: 100%; display: block; }
+
+  table.clean { width: 100%; border-collapse: collapse; font-size: 11.8px; }
+  table.clean th {
+    background: var(--navy); color: #fff; text-align: left;
+    padding: 6px 9px; font-weight: 700; font-size: 11.4px;
+  }
+  table.clean td { padding: 5.5px 9px; border-bottom: 1px solid #e2e8f0; vertical-align: middle; }
+  table.clean tr:nth-child(even) td { background: #f8fafc; }
+  table.clean .mono { font-family: 'Cascadia Code', Consolas, monospace; font-weight: 700; color: var(--navy); }
+  .badge-pass {
+    display: inline-block; background: #0d7a64; color: #fff;
+    font-family: 'Cascadia Code', Consolas, monospace;
+    font-size: 10.5px; font-weight: 800; padding: 2px 7px; border-radius: 99px;
+  }
+  .badge-dir {
+    display: inline-block; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 4px;
+  }
+  .badge-dir.w2h { background: var(--teal-light); color: var(--teal); }
+  .badge-dir.h2w { background: var(--blue-light); color: var(--blue); }
+
+  @page { size: 338.67mm 190.5mm; margin: 0; }
+  @media print {
+    html, body { background: #fff; overflow: visible; height: auto; }
+    .topbar, .progress-track { display: none !important; }
+    .stage { position: static; padding: 0; display: block; }
+    .slide-scaler { width: auto; height: auto; transform: none !important; }
+    .slide {
+      display: flex !important; position: relative !important;
+      width: 1280px; height: 720px; border-radius: 0; box-shadow: none;
+      page-break-after: always; break-after: page; animation: none;
+    }
+    .slide:last-child { page-break-after: auto; break-after: auto; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-left">
+    <span class="brand-pill">RJDAP v1.2</span>
+    <span class="deck-title">CSE361 Project 2 · Visual Protocol &amp; Architecture Deck · 25 Dec 2026 Results</span>
+  </div>
+  <div class="topbar-center">
+    <button class="nav-btn" id="btnPrev">← Prev</button>
+    <span class="slide-counter" id="counter">01 / 12</span>
+    <button class="nav-btn" id="btnNext">Next →</button>
+  </div>
+  <div class="topbar-right">
+    <button class="nav-btn" id="btnOverview">Grid (G)</button>
+    <button class="nav-btn" id="btnFull">Fullscreen (F)</button>
+    <button class="nav-btn" onclick="window.print()">Print / PDF</button>
+  </div>
+</header>
+<div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+
+<main class="stage" id="stage">
+  <div class="slide-scaler" id="scaler">
+
+    <!-- ==================== SLIDE 1: HERO + PROTOCOL STACK DIAGRAM ==================== -->
+    <section class="slide hero-slide active" data-title="Title & Protocol Blueprint">
+      <div class="hero-glow"></div>
+      <div class="hero-glow-2"></div>
+
+      <div class="hero-top">
+        <span class="hero-course">CSE361 Computer Networks · Fall 2026 · Project 2</span>
+        <div class="hero-badges">
+          <span class="hero-badge">Wire Version 1</span>
+          <span class="hero-badge">25+ Arc &amp; Flow Diagrams</span>
+          <span class="hero-badge pass">20 / 20 Official Runs PASS</span>
+        </div>
+      </div>
+
+      <div class="hero-grid">
+        <div class="hero-main">
+          <h1>RJDAP v1.2</h1>
+          <div class="hero-subtitle">Reliable Job Dispatch &amp; Aggregation Protocol</div>
+          <div class="hero-desc">
+            An original, deterministic distributed compute protocol built from scratch on raw UDP sockets — guaranteeing
+            <strong>100% completion</strong> and <strong>exactly-once registration</strong> across 10% packet loss, 150 ms latency, and live worker crashes.
+          </div>
+        </div>
+
+        <!-- Hero Visual Architecture Arc Blueprint SVG -->
+        <div class="hero-diagram-box">
+          <svg viewBox="0 0 540 240" xmlns="http://www.w3.org/2000/svg" font-family="'Segoe UI', Inter, sans-serif">
+            <defs>
+              <marker id="h-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 z" fill="#38bdf8"/></marker>
+              <marker id="h-mint" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 z" fill="#34d399"/></marker>
+              <marker id="h-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 z" fill="#fbbf24"/></marker>
+              <marker id="h-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 z" fill="#f87171"/></marker>
+            </defs>
+
+            <!-- Sweeping Upper Architecture Arcs (Hub -> Workers) -->
+            <path d="M 270 64 Q 140 72, 78 156" fill="none" stroke="#f87171" stroke-width="2.2" stroke-dasharray="5,3" marker-end="url(#h-red)"/>
+            <path d="M 270 64 Q 218 96, 206 156" fill="none" stroke="#38bdf8" stroke-width="2.3" marker-end="url(#h-cyan)"/>
+            <path d="M 270 64 Q 322 96, 334 156" fill="none" stroke="#38bdf8" stroke-width="2.3" marker-end="url(#h-cyan)"/>
+            <path d="M 270 64 Q 400 72, 462 156" fill="none" stroke="#38bdf8" stroke-width="2.3" marker-end="url(#h-cyan)"/>
+
+            <!-- Sweeping Return Arcs (Workers -> Hub: Results & Heartbeats) -->
+            <path d="M 222 158 Q 258 112, 278 66" fill="none" stroke="#34d399" stroke-width="1.9" marker-end="url(#h-mint)"/>
+            <path d="M 350 158 Q 370 104, 304 66" fill="none" stroke="#34d399" stroke-width="1.9" marker-end="url(#h-mint)"/>
+            <path d="M 476 158 Q 486 78, 360 54" fill="none" stroke="#fbbf24" stroke-width="1.8" stroke-dasharray="4,3" marker-end="url(#h-amber)"/>
+
+            <!-- Hub Node -->
+            <rect x="145" y="10" width="250" height="54" rx="10" fill="rgba(56,189,248,0.2)" stroke="#38bdf8" stroke-width="2"/>
+            <text x="270" y="33" font-size="13.5" font-weight="800" fill="#fff" text-anchor="middle">COMMAND HUB (:9000)</text>
+            <text x="270" y="51" font-size="10.2" fill="#bae6fd" text-anchor="middle">Queue · RTO · NACK · 3 s Liveness/Lease</text>
+
+            <!-- UDP Band -->
+            <rect x="44" y="96" width="452" height="28" rx="14" fill="rgba(9,21,38,0.78)" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="5,4"/>
+            <text x="270" y="114" font-size="10.6" font-weight="700" fill="#fde68a" text-anchor="middle">RAW UDP (≤512 B) · 22 B Header + CRC-32 · 10% Loss / 150 ms Delay</text>
+
+            <!-- 4 Workers -->
+            <rect x="20" y="158" width="116" height="62" rx="8" fill="rgba(239,68,68,0.22)" stroke="#f87171" stroke-width="1.8"/>
+            <text x="78" y="180" font-size="11.5" font-weight="800" fill="#fecaca" text-anchor="middle">Worker 1</text>
+            <text x="78" y="197" font-size="9.5" fill="#fca5a5" text-anchor="middle">SIGKILL Target</text>
+            <text x="78" y="211" font-size="9" fill="#e2e8f0" text-anchor="middle">5 ms slices</text>
+
+            <rect x="148" y="158" width="116" height="62" rx="8" fill="rgba(13,122,100,0.25)" stroke="#34d399" stroke-width="1.8"/>
+            <text x="206" y="180" font-size="11.5" font-weight="800" fill="#fff" text-anchor="middle">Worker 2</text>
+            <text x="206" y="197" font-size="9.5" fill="#6ee7b7" text-anchor="middle">Top-32 SHA-256</text>
+            <text x="206" y="211" font-size="9" fill="#e2e8f0" text-anchor="middle">3-chunk cache</text>
+
+            <rect x="276" y="158" width="116" height="62" rx="8" fill="rgba(13,122,100,0.25)" stroke="#34d399" stroke-width="1.8"/>
+            <text x="334" y="180" font-size="11.5" font-weight="800" fill="#fff" text-anchor="middle">Worker 3</text>
+            <text x="334" y="197" font-size="9.5" fill="#6ee7b7" text-anchor="middle">Top-32 SHA-256</text>
+            <text x="334" y="211" font-size="9" fill="#e2e8f0" text-anchor="middle">3-chunk cache</text>
+
+            <rect x="404" y="158" width="116" height="62" rx="8" fill="rgba(13,122,100,0.25)" stroke="#34d399" stroke-width="1.8"/>
+            <text x="462" y="180" font-size="11.5" font-weight="800" fill="#fff" text-anchor="middle">Worker 4</text>
+            <text x="462" y="197" font-size="9.5" fill="#6ee7b7" text-anchor="middle">Top-32 SHA-256</text>
+            <text x="462" y="211" font-size="9" fill="#e2e8f0" text-anchor="middle">3-chunk cache</text>
+          </svg>
+        </div>
+      </div>
+
+      <div class="hero-pillars">
+        <div class="pillar">
+          <div class="p-val">22 Bytes</div>
+          <div class="p-lbl">Binary Wire Header</div>
+          <div class="p-sub"><code>!BBIHHIHHHH</code> + full Header+Payload CRC-32 · 8 typed messages (≤512 B).</div>
+        </div>
+        <div class="pillar a">
+          <div class="p-val">50 ms NACK</div>
+          <div class="p-lbl">Selective Chunk Repair</div>
+          <div class="p-sub">1,282 B Top-32 split into 3 chunks; Hub repairs only missing chunks (saves 836 B).</div>
+        </div>
+        <div class="pillar t">
+          <div class="p-val">3.0 s Fence</div>
+          <div class="p-lbl">Liveness + Progress Lease</div>
+          <div class="p-sub">Liveness checked before lease; dead workers fenced &amp; tasks requeued to front.</div>
+        </div>
+        <div class="pillar p">
+          <div class="p-val">20 / 20</div>
+          <div class="p-lbl">100% Pass (official_25dec)</div>
+          <div class="p-sub">0 failures across Baseline, Crash, 10% Loss, 150 ms Delay + 148 unit tests.</div>
+        </div>
+      </div>
+
+      <div class="hero-foot">
+        <div><strong>Team:</strong> Mina Malak (2400726) · Giovanni Ayman (24P0226) · Mohab Mohamed (24P0290)</div>
+        <div><strong>Supervisors:</strong> Dr. Ayman Bahaa · Eng. Miriam Hani &nbsp;|&nbsp; Dataset: <code>official_25dec</code></div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 2: SYSTEM ARCHITECTURE + EVENT LOOPS ==================== -->
+    <section class="slide" data-title="Architecture & Cooperative Event Loops">
+      <div class="s-header">
+        <div class="s-header-left">
+          <span class="s-num">02</span>
+          <div>
+            <div class="s-title">System Architecture &amp; Single-Loop Cooperative Execution</div>
+            <div class="s-sub">Star topology with 6 Hub subsystems + thread-free 5 ms SHA-256 compute slicing on every Worker</div>
+          </div>
+        </div>
+        <span class="s-tag">Zero Locks · Zero Race Conditions</span>
+      </div>
+
+      <div class="s-body">
+        <div class="grid-2-wide">
+          <!-- Left: Star Topology Diagram -->
+          <div class="svg-box">
+            <svg viewBox="0 0 720 490" xmlns="http://www.w3.org/2000/svg" font-family="'Segoe UI', Inter, sans-serif">
+              <defs>
+                <marker id="a2-navy" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L9 5 L0 9 z" fill="#0b1f3a"/></marker>
+                <marker id="a2-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L9 5 L0 9 z" fill="#b92b1e"/></marker>
+              </defs>
+
+              <rect x="12" y="8" width="696" height="228" rx="12" fill="#f8fbff" stroke="#0b1f3a" stroke-width="2.2"/>
+              <rect x="12" y="8" width="696" height="34" rx="10" fill="#0b1f3a"/>
+              <rect x="12" y="28" width="696" height="14" fill="#0b1f3a"/>
+              <text x="26" y="30" font-size="13.5" font-weight="800" fill="#fff">COMMAND HUB  (UDP Port 9000 · Single Event Loop · src/server.py)</text>
+
+              <!-- 6 Subsystems -->
+              <rect x="24" y="54" width="214" height="78" rx="8" fill="#edf4fc" stroke="#1d5fa7" stroke-width="1.5"/>
+              <text x="34" y="73" font-size="11.8" font-weight="800" fill="#1d5fa7">Task Queue &amp; Store</text>
+              <text x="34" y="90" font-size="10.4" fill="#1e293b">• 1,000 SHA-256 Top-32 tasks</text>
+              <text x="34" y="105" font-size="10.4" fill="#1e293b">• FIFO + retries to queue FRONT</text>
+              <text x="34" y="120" font-size="10" fill="#475569">Immutable completed results</text>
+
+              <rect x="252" y="54" width="214" height="78" rx="8" fill="#e6f6f2" stroke="#0d7a64" stroke-width="1.5"/>
+              <text x="262" y="73" font-size="11.8" font-weight="800" fill="#0d7a64">Worker Registry &amp; Barrier</text>
+              <text x="262" y="90" font-size="10.4" fill="#1e293b">• Unique nonzero Worker_ID</text>
+              <text x="262" y="105" font-size="10.4" fill="#1e293b">• Waits for all 4 AVAILABLE</text>
+              <text x="262" y="120" font-size="10" fill="#475569">Per-worker Assign_Seq counter</text>
+
+              <rect x="480" y="54" width="216" height="78" rx="8" fill="#fef4e6" stroke="#b95c07" stroke-width="1.5"/>
+              <text x="490" y="73" font-size="11.8" font-weight="800" fill="#b95c07">Fragment Reassembler</text>
+              <text x="490" y="90" font-size="10.4" fill="#1e293b">• 1,282 B → 3 chunks (≤512 B)</text>
+              <text x="490" y="105" font-size="10.4" fill="#1e293b">• 50 ms selective NACK (3×)</text>
+              <text x="490" y="120" font-size="10" fill="#475569">4/worker · 64 global · 1 s max</text>
+
+              <rect x="24" y="144" width="214" height="78" rx="8" fill="#f2eefb" stroke="#573b9e" stroke-width="1.5"/>
+              <text x="34" y="163" font-size="11.8" font-weight="800" fill="#573b9e">Codec &amp; CRC-32 Validator</text>
+              <text x="34" y="180" font-size="10.4" fill="#1e293b">• 22-byte big-endian header</text>
+              <text x="34" y="195" font-size="10.4" fill="#1e293b">• Full header + payload CRC-32</text>
+              <text x="34" y="210" font-size="10" fill="#475569">5-stage silent drop pipeline</text>
+
+              <rect x="252" y="144" width="214" height="78" rx="8" fill="#f1f5f9" stroke="#0b1f3a" stroke-width="1.5"/>
+              <text x="262" y="163" font-size="11.8" font-weight="800" fill="#0b1f3a">Adaptive RTO (rtt.py)</text>
+              <text x="262" y="180" font-size="10.4" fill="#1e293b">• Per-worker RFC 6298 model</text>
+              <text x="262" y="195" font-size="10.4" fill="#1e293b">• 200 ms start · 100–1,000 ms</text>
+              <text x="262" y="210" font-size="10" fill="#475569">Karn's rule + 2× loss backoff</text>
+
+              <rect x="480" y="144" width="216" height="78" rx="8" fill="#fdecea" stroke="#b92b1e" stroke-width="1.5"/>
+              <text x="490" y="163" font-size="11.8" font-weight="800" fill="#b92b1e">Liveness &amp; Lease Monitor</text>
+              <text x="490" y="180" font-size="10.4" fill="#1e293b">• 3,000 ms liveness (checked 1st)</text>
+              <text x="490" y="195" font-size="10.4" fill="#1e293b">• 3,000 ms progress lease</text>
+              <text x="490" y="210" font-size="10" fill="#475569">Strict fencing · 6.5 s grace</text>
+
+              <!-- Network Cloud -->
+              <line x1="180" y1="236" x2="180" y2="262" stroke="#0b1f3a" stroke-width="2.2" marker-start="url(#a2-navy)" marker-end="url(#a2-navy)"/>
+              <line x1="360" y1="236" x2="360" y2="262" stroke="#0b1f3a" stroke-width="2.2" marker-start="url(#a2-navy)" marker-end="url(#a2-navy)"/>
+              <line x1="540" y1="236" x2="540" y2="262" stroke="#0b1f3a" stroke-width="2.2" marker-start="url(#a2-navy)" marker-end="url(#a2-navy)"/>
+
+              <rect x="12" y="264" width="696" height="58" rx="10" fill="#eef6ff" stroke="#1d5fa7" stroke-width="1.8"/>
+              <text x="360" y="284" font-size="11.8" font-weight="800" fill="#0b1f3a" text-anchor="middle">UNRELIABLE UDP CHANNEL (≤512 B · No Worker-to-Worker Traffic · tc netem)</text>
+              <rect x="28" y="293" width="322" height="22" rx="11" fill="#1d5fa7"/>
+              <text x="189" y="308" font-size="9.8" font-weight="700" fill="#fff" text-anchor="middle">Hub → W: JOIN_ACK · DISPATCH · ACK_RESULT · NACK</text>
+              <rect x="370" y="293" width="322" height="22" rx="11" fill="#0d7a64"/>
+              <text x="531" y="308" font-size="9.8" font-weight="700" fill="#fff" text-anchor="middle">W → Hub: JOIN · HEARTBEAT · ACK_DISPATCH · RESULT</text>
+
+              <!-- Workers -->
+              <line x1="96" y1="322" x2="96" y2="352" stroke="#b92b1e" stroke-width="2.2" marker-start="url(#a2-red)" marker-end="url(#a2-red)"/>
+              <line x1="272" y1="322" x2="272" y2="352" stroke="#0b1f3a" stroke-width="2.2" marker-start="url(#a2-navy)" marker-end="url(#a2-navy)"/>
+              <line x1="448" y1="322" x2="448" y2="352" stroke="#0b1f3a" stroke-width="2.2" marker-start="url(#a2-navy)" marker-end="url(#a2-navy)"/>
+              <line x1="624" y1="322" x2="624" y2="352" stroke="#0b1f3a" stroke-width="2.2" marker-start="url(#a2-navy)" marker-end="url(#a2-navy)"/>
+
+              <rect x="12" y="354" width="168" height="124" rx="9" fill="#fff" stroke="#b92b1e" stroke-width="1.8"/>
+              <rect x="12" y="354" width="168" height="26" rx="8" fill="#b92b1e"/><rect x="12" y="368" width="168" height="12" fill="#b92b1e"/>
+              <text x="96" y="372" font-size="11.5" font-weight="800" fill="#fff" text-anchor="middle">Worker 1 (Crash)</text>
+              <text x="22" y="398" font-size="10.2" fill="#1e293b">• 5 ms compute slices</text>
+              <text x="22" y="415" font-size="10.2" fill="#1e293b">• 1 active task at a time</text>
+              <text x="22" y="432" font-size="10.2" fill="#1e293b">• 3-chunk result cache</text>
+              <text x="22" y="449" font-size="10.2" fill="#1e293b">• 250 ms busy / 1 s idle</text>
+              <text x="22" y="466" font-size="10" fill="#b92b1e" font-weight="700">• SIGKILL target</text>
+
+              <rect x="188" y="354" width="168" height="124" rx="9" fill="#fff" stroke="#1d5fa7" stroke-width="1.8"/>
+              <rect x="188" y="354" width="168" height="26" rx="8" fill="#1d5fa7"/><rect x="188" y="368" width="168" height="12" fill="#1d5fa7"/>
+              <text x="272" y="372" font-size="11.5" font-weight="800" fill="#fff" text-anchor="middle">Worker 2</text>
+              <text x="198" y="398" font-size="10.2" fill="#1e293b">• 5 ms compute slices</text>
+              <text x="198" y="415" font-size="10.2" fill="#1e293b">• Assign_Seq dedup</text>
+              <text x="198" y="432" font-size="10.2" fill="#1e293b">• Up to 6 result sends</text>
+              <text x="198" y="449" font-size="10.2" fill="#1e293b">• Adaptive RTO</text>
+              <text x="198" y="466" font-size="10" fill="#0d7a64" font-weight="700">• Top-32 SHA-256</text>
+
+              <rect x="364" y="354" width="168" height="124" rx="9" fill="#fff" stroke="#1d5fa7" stroke-width="1.8"/>
+              <rect x="364" y="354" width="168" height="26" rx="8" fill="#1d5fa7"/><rect x="364" y="368" width="168" height="12" fill="#1d5fa7"/>
+              <text x="448" y="372" font-size="11.5" font-weight="800" fill="#fff" text-anchor="middle">Worker 3</text>
+              <text x="374" y="398" font-size="10.2" fill="#1e293b">• 5 ms compute slices</text>
+              <text x="374" y="415" font-size="10.2" fill="#1e293b">• Assign_Seq dedup</text>
+              <text x="374" y="432" font-size="10.2" fill="#1e293b">• Up to 6 result sends</text>
+              <text x="374" y="449" font-size="10.2" fill="#1e293b">• Adaptive RTO</text>
+              <text x="374" y="466" font-size="10" fill="#0d7a64" font-weight="700">• Top-32 SHA-256</text>
+
+              <rect x="540" y="354" width="168" height="124" rx="9" fill="#fff" stroke="#1d5fa7" stroke-width="1.8"/>
+              <rect x="540" y="354" width="168" height="26" rx="8" fill="#1d5fa7"/><rect x="540" y="368" width="168" height="12" fill="#1d5fa7"/>
+              <text x="624" y="372" font-size="11.5" font-weight="800" fill="#fff" text-anchor="middle">Worker 4</text>
+              <text x="550" y="398" font-size="10.2" fill="#1e293b">• 5 ms compute slices</text>
+              <text x="550" y="415" font-size="10.2" fill="#1e293b">• Assign_Seq dedup</text>
+              <text x="550" y="432" font-size="10.2" fill="#1e293b">• Up to 6 result sends</text>
+              <text x="550" y="449" font-size="10.2" fill="#1e293b">• Adaptive RTO</text>
+              <text x="550" y="466" font-size="10" fill="#0d7a64" font-weight="700">• Top-32 SHA-256</text>
+            </svg>
+          </div>
+
+          <!-- Right: Cooperative Event Loop & 5ms Slice Diagrams -->
+          <div style="display:flex; flex-direction:column; gap:12px;">
+            <!-- Hub Event Loop Diagram -->
+            <div class="card white navy" style="flex:1;">
+              <div class="card-h">Hub Single Event Loop <span class="mono-tag">server.py</span></div>
+              <div class="svg-box flat">
+                <svg viewBox="0 0 420 205" xmlns="http://www.w3.org/2000/svg" font-family="'Segoe UI', Inter, sans-serif">
+                  <defs><marker id="l-navy" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 z" fill="#0b1f3a"/></marker></defs>
+                  <rect x="18" y="10" width="174" height="44" rx="8" fill="#edf4fc" stroke="#1d5fa7" stroke-width="1.6"/>
+                  <text x="105" y="29" font-size="11" font-weight="800" fill="#1d5fa7" text-anchor="middle">1. Drain UDP Socket</text>
+                  <text x="105" y="44" font-size="9.5" fill="#334155" text-anchor="middle">Validate CRC-32 &amp; parse</text>
+
+                  <line x1="192" y1="32" x2="224" y2="32" stroke="#0b1f3a" stroke-width="2" marker-end="url(#l-navy)"/>
+
+                  <rect x="228" y="10" width="174" height="44" rx="8" fill="#e6f6f2" stroke="#0d7a64" stroke-width="1.6"/>
+                  <text x="315" y="29" font-size="11" font-weight="800" fill="#0d7a64" text-anchor="middle">2. Update FSM &amp; Buffers</text>
+                  <text x="315" y="44" font-size="9.5" fill="#334155" text-anchor="middle">Reassemble · Classify · ACK</text>
+
+                  <line x1="315" y1="54" x2="315" y2="82" stroke="#0b1f3a" stroke-width="2" marker-end="url(#l-navy)"/>
+
+                  <rect x="228" y="86" width="174" height="48" rx="8" fill="#fdecea" stroke="#b92b1e" stroke-width="1.6"/>
+                  <text x="315" y="105" font-size="11" font-weight="800" fill="#b92b1e" text-anchor="middle">3. Fire Ordered Timers</text>
+                  <text x="315" y="121" font-size="9.3" fill="#334155" text-anchor="middle">Liveness → Lease → NACK → RTO</text>
+
+                  <line x1="228" y1="110" x2="196" y2="110" stroke="#0b1f3a" stroke-width="2" marker-end="url(#l-navy)"/>
+
+                  <rect x="18" y="86" width="174" height="48" rx="8" fill="#fef4e6" stroke="#b95c07" stroke-width="1.6"/>
+                  <text x="105" y="105" font-size="11" font-weight="800" fill="#b95c07" text-anchor="middle">4. Dispatch Next Tasks</text>
+                  <text x="105" y="121" font-size="9.3" fill="#334155" text-anchor="middle">Up to MAX_INFLIGHT = 4</text>
+
+                  <line x1="105" y1="86" x2="105" y2="58" stroke="#0b1f3a" stroke-width="2" marker-end="url(#l-navy)"/>
+
+                  <rect x="18" y="150" width="384" height="44" rx="7" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.2"/>
+                  <text x="210" y="168" font-size="10.2" font-weight="800" fill="#0b1f3a" text-anchor="middle">Why Single Loop? Zero mutexes, deterministic log order,</text>
+                  <text x="210" y="184" font-size="9.8" fill="#475569" text-anchor="middle">and exact timer precedence (Liveness always checked before Lease).</text>
+                </svg>
+              </div>
+            </div>
+
+            <!-- Worker 5ms Compute Slicing Diagram -->
+            <div class="card white teal" style="flex:1;">
+              <div class="card-h">Worker 5 ms Cooperative Slicing <span class="mono-tag">worker.py</span></div>
+              <div class="svg-box flat">
+                <svg viewBox="0 0 420 190" xmlns="http://www.w3.org/2000/svg" font-family="'Segoe UI', Inter, sans-serif">
+                  <text x="14" y="18" font-size="10.5" font-weight="800" fill="#0d7a64">NO THREADS NEEDED — Interleaved 440 ms Task Timeline:</text>
+                  <!-- Timeline bar -->
+                  <rect x="14" y="30" width="66" height="40" rx="5" fill="#0d7a64"/><text x="47" y="54" font-size="9.8" font-weight="800" fill="#fff" text-anchor="middle">SHA 5ms</text>
+                  <rect x="83" y="30" width="28" height="40" rx="5" fill="#1d5fa7"/><text x="97" y="54" font-size="8.5" font-weight="800" fill="#fff" text-anchor="middle">I/O</text>
+                  <rect x="114" y="30" width="66" height="40" rx="5" fill="#0d7a64"/><text x="147" y="54" font-size="9.8" font-weight="800" fill="#fff" text-anchor="middle">SHA 5ms</text>
+                  <rect x="183" y="30" width="38" height="40" rx="5" fill="#b95c07"/><text x="202" y="54" font-size="8.8" font-weight="800" fill="#fff" text-anchor="middle">HB</text>
+                  <rect x="224" y="30" width="66" height="40" rx="5" fill="#0d7a64"/><text x="257" y="54" font-size="9.8" font-weight="800" fill="#fff" text-anchor="middle">SHA 5ms</text>
+                  <rect x="293" y="30" width="36" height="40" rx="5" fill="#573b9e"/><text x="311" y="54" font-size="8.5" font-weight="800" fill="#fff" text-anchor="middle">NACK</text>
+                  <rect x="332" y="30" width="74" height="40" rx="5" fill="#0b1f3a"/><text x="369" y="54" font-size="9.2" font-weight="800" fill="#6ee7b7" text-anchor="middle">3 Chunks</text>
+
+                  <!-- Annotations below -->
+                  <rect x="14" y="84" width="190" height="44" rx="6" fill="#e6f6f2" stroke="#0d7a64" stroke-width="1.2"/>
+                  <text x="109" y="102" font-size="10" font-weight="800" fill="#0d7a64" text-anchor="middle">Heartbeat Jitter &lt; 5 ms</text>
+                  <text x="109" y="118" font-size="9.2" fill="#334155" text-anchor="middle">250 ms busy HB never starved</text>
+
+                  <rect x="216" y="84" width="190" height="44" rx="6" fill="#f2eefb" stroke="#573b9e" stroke-width="1.2"/>
+                  <text x="311" y="102" font-size="10" font-weight="800" fill="#573b9e" text-anchor="middle">Instant NACK &amp; ACK</text>
+                  <text x="311" y="118" font-size="9.2" fill="#334155" text-anchor="middle">Socket checked every 5 ms</text>
+
+                  <rect x="14" y="138" width="392" height="42" rx="6" fill="#fef4e6" stroke="#b95c07" stroke-width="1.2"/>
+                  <text x="210" y="156" font-size="10" font-weight="800" fill="#b95c07" text-anchor="middle">Workload: 700,000 SHA-256 hashes → Top-32 min digests</text>
+                  <text x="210" y="172" font-size="9.3" fill="#334155" text-anchor="middle">~88 slices per task (~440 ms) · Deterministic tie-breaking</text>
+                </svg>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="s-footer">
+        <span><strong>RJDAP v1.2</strong> · System Star Topology &amp; Cooperative Event Loops</span>
+        <span>Slide 02 / 12</span>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 3: 22-BYTE HEADER + WIRE SIZE DIAGRAM ==================== -->
+    <section class="slide" data-title="22-Byte Binary Header & Wire Packet Sizes">
+      <div class="s-header">
+        <div class="s-header-left">
+          <span class="s-num">03</span>
+          <div>
+            <div class="s-title">Wire Protocol: 22-Byte Binary Header &amp; Proportional Packet Map</div>
+            <div class="s-sub">Fixed big-endian struct <code>!BBIHHIHHHH</code> · Full Header+Payload CRC-32 · 8 typed UDP datagrams (22 B to 512 B)</div>
+          </div>
+        </div>
+        <span class="s-tag">5-Stage Silent Drop Pipeline</span>
+      </div>
+
+      <div class="s-body">
+        <!-- Top: 22-Byte Bit Layout + 5-Stage Validation -->
+        <div class="svg-box" style="flex: 0 0 185px;">
+          <svg viewBox="0 0 1180 168" xmlns="http://www.w3.org/2000/svg" font-family="'Segoe UI', Inter, sans-serif">
+            <text x="16" y="16" font-size="10.5" font-weight="700" fill="#64748b">BYTE OFFSET:</text>
+            <text x="115" y="16" font-size="10.5" font-weight="700" fill="#64748b">0</text>
+            <text x="165" y="16" font-size="10.5" font-weight="700" fill="#64748b">1</text>
+            <text x="215" y="16" font-size="10.5" font-weight="700" fill="#64748b">2</text>
+            <text x="375" y="16" font-size="10.5" font-weight="700" fill="#64748b">6</text>
+            <text x="475" y="16" font-size="10.5" font-weight="700" fill="#64748b">8</text>
+            <text x="575" y="16" font-size="10.5" font-weight="700" fill="#64748b">10</text>
+            <text x="735" y="16" font-size="10.5" font-weight="700" fill="#64748b">14</text>
+            <text x="845" y="16" font-size="10.5" font-weight="700" fill="#64748b">16</text>
+            <text x="955" y="16" font-size="10.5" font-weight="700" fill="#64748b">18</text>
+            <text x="1065" y="16" font-size="10.5" font-weight="700" fill="#64748b">20</text>
+            <text x="1156" y="16" font-size="10.5" font-weight="700" fill="#64748b">22</text>
+
+            <rect x="110" y="24" width="52" height="62" rx="6" fill="#0b1f3a"/><text x="136" y="50" font-size="12" font-weight="800" fill="#fff" text-anchor="middle">Ver</text><text x="136" y="68" font-size="10" fill="#93c5fd" text-anchor="middle">1 B (=1)</text>
+            <rect x="165" y="24" width="52" height="62" rx="6" fill="#1d5fa7"/><text x="191" y="50" font-size="12" font-weight="800" fill="#fff" text-anchor="middle">Type</text><text x="191" y="68" font-size="10" fill="#dbeafe" text-anchor="middle">1 B (0–7)</text>
+            <rect x="220" y="24" width="152" height="62" rx="6" fill="#573b9e"/><text x="296" y="50" font-size="13" font-weight="800" fill="#fff" text-anchor="middle">CRC-32 Checksum</text><text x="296" y="68" font-size="10.5" fill="#e9d5ff" text-anchor="middle">4 B · Zero-masked over all bytes</text>
+            <rect x="375" y="24" width="97" height="62" rx="6" fill="#0d7a64"/><text x="423" y="50" font-size="12.5" font-weight="800" fill="#fff" text-anchor="middle">Worker_ID</text><text x="423" y="68" font-size="10" fill="#a7f3d0" text-anchor="middle">2 B (65k max)</text>
+            <rect x="475" y="24" width="97" height="62" rx="6" fill="#0d7a64"/><text x="523" y="50" font-size="12.5" font-weight="800" fill="#fff" text-anchor="middle">Attempt</text><text x="523" y="68" font-size="10" fill="#a7f3d0" text-anchor="middle">2 B (fencing)</text>
+            <rect x="575" y="24" width="157" height="62" rx="6" fill="#1d5fa7"/><text x="653" y="50" font-size="13" font-weight="800" fill="#fff" text-anchor="middle">Task_ID</text><text x="653" y="68" font-size="10.5" fill="#dbeafe" text-anchor="middle">4 B (up to 4.29B tasks)</text>
+            <rect x="735" y="24" width="107" height="62" rx="6" fill="#b95c07"/><text x="788" y="50" font-size="12" font-weight="800" fill="#fff" text-anchor="middle">Frag_ID</text><text x="788" y="68" font-size="10" fill="#fde68a" text-anchor="middle">2 B (result grp)</text>
+            <rect x="845" y="24" width="107" height="62" rx="6" fill="#b95c07"/><text x="898" y="50" font-size="12" font-weight="800" fill="#fff" text-anchor="middle">Frag_Idx</text><text x="898" y="68" font-size="10" fill="#fde68a" text-anchor="middle">2 B (0..N-1)</text>
+            <rect x="955" y="24" width="107" height="62" rx="6" fill="#b95c07"/><text x="1008" y="50" font-size="12" font-weight="800" fill="#fff" text-anchor="middle">Frag_Cnt</text><text x="1008" y="68" font-size="10" fill="#fde68a" text-anchor="middle">2 B (total N)</text>
+            <rect x="1065" y="24" width="100" height="62" rx="6" fill="#334155"/><text x="1115" y="50" font-size="12" font-weight="800" fill="#fff" text-anchor="middle">Pay_Len</text><text x="1115" y="68" font-size="10" fill="#cbd5e1" text-anchor="middle">2 B (0–490 B)</text>
+
+            <text x="16" y="122" font-size="11.5" font-weight="800" fill="#b92b1e">5-STAGE VALIDATION:</text>
+            <rect x="170" y="102" width="175" height="34" rx="6" fill="#fef2f2" stroke="#b92b1e" stroke-width="1.3"/><text x="257" y="123" font-size="11" font-weight="700" fill="#0b1f3a" text-anchor="middle">1. Size: 22 ≤ len ≤ 512 B</text>
+            <text x="357" y="123" font-size="14" font-weight="800" fill="#b92b1e">→</text>
+            <rect x="372" y="102" width="172" height="34" rx="6" fill="#fef2f2" stroke="#b92b1e" stroke-width="1.3"/><text x="458" y="123" font-size="11" font-weight="700" fill="#0b1f3a" text-anchor="middle">2. Ver == 1 &amp; Type ∈ 0..7</text>
+            <text x="556" y="123" font-size="14" font-weight="800" fill="#b92b1e">→</text>
+            <rect x="571" y="102" width="178" height="34" rx="6" fill="#fef2f2" stroke="#b92b1e" stroke-width="1.3"/><text x="660" y="123" font-size="11" font-weight="700" fill="#0b1f3a" text-anchor="middle">3. Pay_Len == len - 22</text>
+            <text x="761" y="123" font-size="14" font-weight="800" fill="#b92b1e">→</text>
+            <rect x="776" y="102" width="178" height="34" rx="6" fill="#fef2f2" stroke="#b92b1e" stroke-width="1.3"/><text x="865" y="123" font-size="11" font-weight="700" fill="#0b1f3a" text-anchor="middle">4. Zero-Mask CRC-32</text>
+            <text x="966" y="123" font-size="14" font-weight="800" fill="#b92b1e">→</text>
+            <rect x="981" y="102" width="184" height="34" rx="6" fill="#e6f6f2" stroke="#0d7a64" stroke-width="1.5"/><text x="1073" y="123" font-size="11" font-weight="800" fill="#0d7a64" text-anchor="middle">5. Frag Bounds &amp; Dispatch</text>
+            <text x="590" y="156" font-size="10.8" font-weight="600" fill="#475569" text-anchor="middle">Corrupt or malformed datagrams are silently dropped — never polluting liveness timers, RTO samples, or task state.</text>
+          </svg>
+        </div>
+
+        <!-- Bottom: Left Table + Right Visual Proportional Wire-Size & Payload Anatomy Diagram -->
+        <div class="grid-2-wide" style="flex:1;">
+          <div style="background:#fff; border:1.5px solid var(--border); border-radius:10px; overflow:hidden;">
+            <table class="clean">
+              <thead>
+                <tr><th>ID</th><th>Message</th><th>Dir</th><th>Wire</th><th>Payload &amp; Protocol Role</th></tr>
+              </thead>
+              <tbody>
+                <tr><td class="mono">0</td><td class="mono">WORKER_JOIN</td><td><span class="badge-dir w2h">W→H</span></td><td class="mono">22 B</td><td>Empty; registers worker UDP endpoint</td></tr>
+                <tr><td class="mono">1</td><td class="mono">JOIN_ACK</td><td><span class="badge-dir h2w">H→W</span></td><td class="mono">22 B</td><td>Explicit confirm; allocates nonzero <code>Worker_ID</code></td></tr>
+                <tr><td class="mono">2</td><td class="mono">HEARTBEAT</td><td><span class="badge-dir w2h">W→H</span></td><td class="mono">30 B</td><td>State (IDLE/BUSY) + 4 B progress counter</td></tr>
+                <tr><td class="mono">3</td><td class="mono">TASK_DISPATCH</td><td><span class="badge-dir h2w">H→W</span></td><td class="mono">42 B</td><td><code>Assign_Seq</code>, Start, End, Top-K=32 (4 sends)</td></tr>
+                <tr><td class="mono">4</td><td class="mono">ACK_DISPATCH</td><td><span class="badge-dir w2h">W→H</span></td><td class="mono">22 B</td><td>Confirms dispatch; <strong>sole clean RTT sample</strong></td></tr>
+                <tr><td class="mono">5</td><td class="mono">TASK_RESULT</td><td><span class="badge-dir w2h">W→H</span></td><td class="mono">512/324</td><td>3 chunks = 1,282 B Top-32 hashes (6 sends)</td></tr>
+                <tr><td class="mono">6</td><td class="mono">ACK_RESULT</td><td><span class="badge-dir h2w">H→W</span></td><td class="mono">23 B</td><td>1 B status: 0=ACCEPT, 1=DUP, 2=CONF, 3=STALE</td></tr>
+                <tr><td class="mono">7</td><td class="mono">FRAGMENT_NACK</td><td><span class="badge-dir h2w">H→W</span></td><td class="mono">25 B</td><td>Missing chunk index list (50 ms timer)</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Right: Visual Proportional Packet Size Comparison Diagram -->
+          <div class="card white purple">
+            <div class="card-h">Visual Wire Size &amp; MTU Budget <span class="mono-tag">Max 512 B</span></div>
+            <div class="svg-box flat">
+              <svg viewBox="0 0 430 295" xmlns="http://www.w3.org/2000/svg" font-family="'Segoe UI', Inter, sans-serif">
+                <!-- 512B MTU Reference Line at x=385 (scale: 265px = 512B => 0.517px/B, start x=120) -->
+                <line x1="385" y1="14" x2="385" y2="250" stroke="#b92b1e" stroke-width="1.6" stroke-dasharray="5,3"/>
+                <text x="385" y="11" font-size="9.5" font-weight="800" fill="#b92b1e" text-anchor="middle">512 B Cap</text>
+
+                <!-- Rows -->
+                <text x="112" y="38" font-size="10.2" font-weight="700" fill="#0b1f3a" text-anchor="end">JOIN / ACK</text>
+                <rect x="120" y="24" width="12" height="20" rx="3" fill="#0b1f3a"/>
+                <text x="138" y="38" font-size="10" font-weight="700" fill="#475569">22 B (Header only)</text>
+
+                <text x="112" y="70" font-size="10.2" font-weight="700" fill="#0b1f3a" text-anchor="end">ACK_RESULT</text>
+                <rect x="120" y="56" width="12" height="20" rx="3" fill="#0b1f3a"/>
+                <rect x="132" y="56" width="4" height="20" rx="1" fill="#0d7a64"/>
+                <text x="142" y="70" font-size="10" font-weight="700" fill="#0d7a64">23 B (+1 B code)</text>
+
+                <text x="112" y="102" font-size="10.2" font-weight="700" fill="#0b1f3a" text-anchor="end">FRAG_NACK</text>
+                <rect x="120" y="88" width="12" height="20" rx="3" fill="#0b1f3a"/>
+                <rect x="132" y="88" width="6" height="20" rx="2" fill="#b95c07"/>
+                <text x="144" y="102" font-size="10" font-weight="700" fill="#b95c07">25 B (+3 B list)</text>
+
+                <text x="112" y="134" font-size="10.2" font-weight="700" fill="#0b1f3a" text-anchor="end">HEARTBEAT</text>
+                <rect x="120" y="120" width="12" height="20" rx="3" fill="#0b1f3a"/>
+                <rect x="132" y="120" width="8" height="20" rx="2" fill="#0d7a64"/>
+                <text x="146" y="134" font-size="10" font-weight="700" fill="#0d7a64">30 B (+8 B state/prog)</text>
+
+                <text x="112" y="166" font-size="10.2" font-weight="700" fill="#0b1f3a" text-anchor="end">DISPATCH</text>
+                <rect x="120" y="152" width="12" height="20" rx="3" fill="#0b1f3a"/>
+                <rect x="132" y="152" width="14" height="20" rx="2" fill="#1d5fa7"/>
+                <text x="152" y="166" font-size="10" font-weight="700" fill="#1d5fa7">42 B (+20 B range/K)</text>
+
+                <text x="112" y="198" font-size="10.2" font-weight="700" fill="#0b1f3a" text-anchor="end">RESULT #2</text>
+                <rect x="120" y="184" width="12" height="20" rx="3" fill="#0b1f3a"/>
+                <rect x="132" y="184" width="156" height="20" rx="3" fill="#0d7a64"/>
+                <text x="294" y="198" font-size="10" font-weight="800" fill="#0d7a64">324 B</text>
+
+                <text x="112" y="230" font-size="10.2" font-weight="700" fill="#0b1f3a" text-anchor="end">RESULT #0/1</text>
+                <rect x="120" y="216" width="12" height="20" rx="3" fill="#0b1f3a"/>
+                <rect x="132" y="216" width="253" height="20" rx="3" fill="#b95c07"/>
+                <text x="255" y="230" font-size="10" font-weight="800" fill="#fff" text-anchor="middle">512 B (22 B + 490 B)</text>
+
+                <!-- Legend -->
+                <rect x="16" y="256" width="398" height="32" rx="6" fill="#f8fafc" stroke="#cbd5e1"/>
+                <rect x="28" y="267" width="12" height="10" rx="2" fill="#0b1f3a"/><text x="45" y="276" font-size="9.5" fill="#334155">22 B Fixed Header</text>
+                <rect x="156" y="267" width="12" height="10" rx="2" fill="#b95c07"/><text x="173" y="276" font-size="9.5" fill="#334155">Data Payload (≤490 B · Never IP-fragmented!)</text>
+              </svg>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="s-footer">
+        <span><strong>RJDAP v1.2</strong> · 22-Byte Binary Header, Validation Pipeline &amp; Wire Budget (<code>src/protocol.py</code>)</span>
+        <span>Slide 03 / 12</span>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 4: TASK FSM + WORKER FSM + READY BARRIER ==================== -->
+    <section class="slide" data-title="Task FSM, Worker FSM & Ready Barrier">
+      <div class="s-header">
+        <div class="s-header-left">
+          <span class="s-num">04</span>
+          <div>
+            <div class="s-title">Finite State Machines &amp; Startup Ready Barrier</div>
+            <div class="s-sub">Explicit Task &amp; Worker state graphs plus the 4-worker readiness barrier before Task 1 dispatches</div>
+          </div>
+        </div>
+        <span class="s-tag teal">Exactly-Once Registration</span>
+      </div>
+
+      <div class="s-body">
+        <div class="grid-2" style="flex:1.25;">
+          <!-- Task FSM -->
+          <div class="card white blue">
+            <div class="card-h">Task Finite State Machine <span class="mono-tag">task_manager.py</span></div>
+            <div class="svg-box flat">
+              <svg viewBox="0 0 540 245" xmlns="http://www.w3.org/2000/svg" font-family="'Segoe UI', Inter, sans-serif">
+                <defs>
+                  <marker id="t4-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 z" fill="#1d5fa7"/></marker>
+                  <marker id="t4-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 z" fill="#0d7a64"/></marker>
+                  <marker id="t4-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 z" fill="#b92b1e"/></marker>
+                </defs>
+                <rect x="14" y="72" width="136" height="72" rx="10" fill="#edf4fc" stroke="#1d5fa7" stroke-width="2.2"/>
+                <text x="82" y="100" font-size="13.5" font-weight="800" fill="#1d5fa7" text-anchor="middle">PENDING</text>
+                <text x="82" y="118" font-size="10" fill="#334155" text-anchor="middle">FIFO Queue</text>
+                <text x="82" y="133" font-size="9.5" fill="#64748b" text-anchor="middle">(Retries go FRONT)</text>
+
+                <rect x="196" y="72" width="152" height="72" rx="10" fill="#fef4e6" stroke="#b95c07" stroke-width="2.2"/>
+                <text x="272" y="99" font-size="13.5" font-weight="800" fill="#b95c07" text-anchor="middle">ASSIGNED</text>
+                <text x="272" y="117" font-size="10" fill="#334155" text-anchor="middle">Owner = Worker_ID</text>
+                <text x="272" y="133" font-size="10" font-weight="700" fill="#b95c07" text-anchor="middle">Attempt = k · Lease 3s</text>
+
+                <rect x="394" y="72" width="132" height="72" rx="10" fill="#e6f6f2" stroke="#0d7a64" stroke-width="2.4"/>
+                <text x="460" y="99" font-size="13" font-weight="800" fill="#0d7a64" text-anchor="middle">COMPLETED</text>
+                <text x="460" y="117" font-size="10" fill="#334155" text-anchor="middle">Immutable 1,282 B</text>
+                <text x="460" y="133" font-size="9.5" font-weight="700" fill="#0d7a64" text-anchor="middle">Terminal State</text>
+
+                <path d="M 150 96 Q 171 64, 194 96" fill="none" stroke="#1d5fa7" stroke-width="2.3" marker-end="url(#t4-b)"/>
+                <text x="172" y="72" font-size="9.5" font-weight="800" fill="#1d5fa7" text-anchor="middle">Dispatch</text>
+                <text x="172" y="122" font-size="9" fill="#475569" text-anchor="middle">Attempt++</text>
+
+                <path d="M 348 96 Q 371 64, 392 96" fill="none" stroke="#0d7a64" stroke-width="2.3" marker-end="url(#t4-t)"/>
+                <text x="370" y="72" font-size="9.5" font-weight="800" fill="#0d7a64" text-anchor="middle">Code 0</text>
+
+                <path d="M 272 144 C 272 222, 82 222, 82 148" fill="none" stroke="#b92b1e" stroke-width="2.4" marker-end="url(#t4-r)"/>
+                <rect x="98" y="192" width="158" height="36" rx="6" fill="#fdecea" stroke="#b92b1e" stroke-width="1.2"/>
+                <text x="177" y="207" font-size="9.8" font-weight="800" fill="#b92b1e" text-anchor="middle">Requeue to Queue FRONT</text>
+                <text x="177" y="221" font-size="9" fill="#1e293b" text-anchor="middle">DEAD · Lease Exp · 4× Retry</text>
+
+                <path d="M 435 72 C 435 22, 485 22, 485 68" fill="none" stroke="#0d7a64" stroke-width="2" marker-end="url(#t4-t)"/>
+                <text x="460" y="16" font-size="9.5" font-weight="700" fill="#0d7a64" text-anchor="middle">Dup Result (Byte Match)</text>
+                <text x="460" y="29" font-size="9" fill="#475569" text-anchor="middle">Idempotent ACK (Code 1)</text>
+              </svg>
+            </div>
+          </div>
+
+          <!-- Worker FSM -->
+          <div class="card white teal">
+            <div class="card-h">Worker Finite State Machine (Hub View) <span class="mono-tag">server.py</span></div>
+            <div class="svg-box flat">
+              <svg viewBox="0 0 540 245" xmlns="http://www.w3.org/2000/svg" font-family="'Segoe UI', Inter, sans-serif">
+                <defs>
+                  <marker id="w4-n" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 z" fill="#0b1f3a"/></marker>
+                  <marker id="w4-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 z" fill="#0d7a64"/></marker>
+                  <marker id="w4-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 z" fill="#b92b1e"/></marker>
+                </defs>
+                <rect x="14" y="22" width="136" height="58" rx="9" fill="#f1f5f9" stroke="#475569" stroke-width="1.8"/>
+                <text x="82" y="47" font-size="12.5" font-weight="800" fill="#0b1f3a" text-anchor="middle">REGISTERED</text>
+                <text x="82" y="65" font-size="9.8" fill="#475569" text-anchor="middle">JOIN → JOIN_ACK</text>
+
+                <rect x="200" y="22" width="142" height="58" rx="9" fill="#e6f6f2" stroke="#0d7a64" stroke-width="2.2"/>
+                <text x="271" y="47" font-size="12.5" font-weight="800" fill="#0d7a64" text-anchor="middle">AVAILABLE</text>
+                <text x="271" y="65" font-size="9.8" fill="#0d7a64" text-anchor="middle">Ready for Dispatch</text>
+
+                <rect x="392" y="22" width="134" height="58" rx="9" fill="#edf4fc" stroke="#1d5fa7" stroke-width="2.2"/>
+                <text x="459" y="47" font-size="12.5" font-weight="800" fill="#1d5fa7" text-anchor="middle">BUSY</text>
+                <text x="459" y="65" font-size="9.8" fill="#1d5fa7" text-anchor="middle">1 Active Task</text>
+
+                <path d="M 150 48 Q 175 26, 198 48" fill="none" stroke="#0d7a64" stroke-width="2.2" marker-end="url(#w4-t)"/>
+                <text x="174" y="30" font-size="9.2" font-weight="800" fill="#0d7a64" text-anchor="middle">Idle HB</text>
+
+                <path d="M 342 36 Q 367 14, 390 36" fill="none" stroke="#0b1f3a" stroke-width="2.2" marker-end="url(#w4-n)"/>
+                <text x="366" y="18" font-size="9" font-weight="800" fill="#1d5fa7" text-anchor="middle">Dispatch</text>
+                <path d="M 392 68 Q 367 90, 344 68" fill="none" stroke="#0d7a64" stroke-width="2.2" marker-end="url(#w4-t)"/>
+                <text x="368" y="90" font-size="9" font-weight="800" fill="#0d7a64" text-anchor="middle">Result</text>
+
+                <rect x="58" y="158" width="174" height="62" rx="9" fill="#fef4e6" stroke="#b95c07" stroke-width="2"/>
+                <text x="145" y="184" font-size="12.5" font-weight="800" fill="#b95c07" text-anchor="middle">QUARANTINED</text>
+                <text x="145" y="203" font-size="9.8" fill="#475569" text-anchor="middle">Lease expired while alive</text>
+
+                <rect x="312" y="158" width="184" height="62" rx="9" fill="#fdecea" stroke="#b92b1e" stroke-width="2.2"/>
+                <text x="404" y="184" font-size="12.5" font-weight="800" fill="#b92b1e" text-anchor="middle">DEAD (Terminal)</text>
+                <text x="404" y="203" font-size="9.8" fill="#b92b1e" text-anchor="middle">&gt;3,000 ms silence</text>
+
+                <path d="M 455 80 Q 478 124, 444 156" fill="none" stroke="#b92b1e" stroke-width="2.2" marker-end="url(#w4-r)"/>
+                <text x="492" y="122" font-size="9.5" font-weight="800" fill="#b92b1e" text-anchor="middle">3 s Silence</text>
+                <path d="M 271 80 Q 320 120, 368 156" fill="none" stroke="#b92b1e" stroke-width="1.8" stroke-dasharray="4,3" marker-end="url(#w4-r)"/>
+                <path d="M 408 80 Q 315 142, 184 156" fill="none" stroke="#b95c07" stroke-width="2" marker-end="url(#w4-n)"/>
+                <text x="275" y="138" font-size="9.2" font-weight="800" fill="#b95c07" text-anchor="middle">Lease Exp (Alive)</text>
+                <path d="M 110 158 Q 130 98, 224 82" fill="none" stroke="#0d7a64" stroke-width="2.2" marker-end="url(#w4-t)"/>
+                <text x="142" y="108" font-size="9.2" font-weight="800" fill="#0d7a64" text-anchor="middle">Fresh Idle HB</text>
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom: Visual Ready Barrier Sequence Diagram -->
+        <div class="svg-box" style="flex: 0 0 156px;">
+          <svg viewBox="0 0 1180 138" xmlns="http://www.w3.org/2000/svg" font-family="'Segoe UI', Inter, sans-serif">
+            <defs>
+              <marker id="rb-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 z" fill="#1d5fa7"/></marker>
+              <marker id="rb-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 z" fill="#0d7a64"/></marker>
+            </defs>
+            <rect x="10" y="6" width="1160" height="26" rx="6" fill="#0b1f3a"/>
+            <text x="24" y="23" font-size="11.5" font-weight="800" fill="#fff">STARTUP READY BARRIER FLOW  (Excluded from Measured Completion Time · 15 s One-Time Deadline)</text>
+
+            <rect x="20" y="46" width="166" height="78" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+            <text x="103" y="69" font-size="11.5" font-weight="800" fill="#0b1f3a" text-anchor="middle">1. WORKER_JOIN</text>
+            <text x="103" y="88" font-size="10" fill="#334155" text-anchor="middle">W1..W4 send 22 B JOIN</text>
+            <text x="103" y="104" font-size="9.5" fill="#64748b" text-anchor="middle">(up to 6 retries)</text>
+
+            <line x1="186" y1="85" x2="218" y2="85" stroke="#1d5fa7" stroke-width="2.2" marker-end="url(#rb-b)"/>
+
+            <rect x="222" y="46" width="184" height="78" rx="8" fill="#edf4fc" stroke="#1d5fa7" stroke-width="1.6"/>
+            <text x="314" y="69" font-size="11.5" font-weight="800" fill="#1d5fa7" text-anchor="middle">2. Explicit JOIN_ACK</text>
+            <text x="314" y="88" font-size="10" fill="#334155" text-anchor="middle">Hub allocates Worker_ID</text>
+            <text x="314" y="104" font-size="9.5" fill="#1d5fa7" text-anchor="middle">State → REGISTERED</text>
+
+            <line x1="406" y1="85" x2="438" y2="85" stroke="#0d7a64" stroke-width="2.2" marker-end="url(#rb-t)"/>
+
+            <rect x="442" y="46" width="204" height="78" rx="8" fill="#e6f6f2" stroke="#0d7a64" stroke-width="1.8"/>
+            <text x="544" y="69" font-size="11.5" font-weight="800" fill="#0d7a64" text-anchor="middle">3. Idle HEARTBEAT</text>
+            <text x="544" y="88" font-size="10" fill="#334155" text-anchor="middle">Each worker reports IDLE</text>
+            <text x="544" y="104" font-size="9.5" font-weight="700" fill="#0d7a64" text-anchor="middle">State → AVAILABLE</text>
+
+            <line x1="646" y1="85" x2="678" y2="85" stroke="#0d7a64" stroke-width="2.2" marker-end="url(#rb-t)"/>
+
+            <!-- Barrier Gate -->
+            <rect x="682" y="42" width="166" height="86" rx="8" fill="#fef4e6" stroke="#b95c07" stroke-width="2.2" stroke-dasharray="5,3"/>
+            <text x="765" y="68" font-size="12" font-weight="900" fill="#b95c07" text-anchor="middle">4 / 4 READY?</text>
+            <text x="765" y="88" font-size="10" fill="#1e293b" text-anchor="middle">Barrier Opens!</text>
+            <text x="765" y="105" font-size="9.5" fill="#b95c07" font-weight="700" text-anchor="middle">Clock Starts Now</text>
+
+            <line x1="848" y1="85" x2="880" y2="85" stroke="#1d5fa7" stroke-width="2.4" marker-end="url(#rb-b)"/>
+
+            <rect x="884" y="46" width="278" height="78" rx="8" fill="#0d7a64"/>
+            <text x="1023" y="69" font-size="12" font-weight="800" fill="#fff" text-anchor="middle">4. Parallel Dispatch (Tasks 1–4)</text>
+            <text x="1023" y="88" font-size="10.2" fill="#d1fae5" text-anchor="middle">All 4 workers start simultaneously</text>
+            <text x="1023" y="105" font-size="9.8" fill="#a7f3d0" text-anchor="middle">Fair timing across Baseline / Loss / Delay</text>
+          </svg>
+        </div>
+      </div>
+
+      <div class="s-footer">
+        <span><strong>RJDAP v1.2</strong> · Task FSM, Worker FSM &amp; Startup Ready Barrier</span>
+        <span>Slide 04 / 12</span>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 5: FRAGMENTATION + NACK TRACE + COMPARISON DIAGRAM ==================== -->
+    <section class="slide" data-title="Fragmentation & 50 ms Selective NACK">
+      <div class="s-header">
+        <div class="s-header-left">
+          <span class="s-num">05</span>
+          <div>
+            <div class="s-title">Fragmentation &amp; 50 ms Selective NACK Repair</div>
+            <div class="s-sub">1,282 B Top-32 split into 3 chunks + real <code>official_25dec</code> Loss Seed 1 trace + Naive vs NACK bandwidth comparison</div>
+          </div>
+        </div>
+        <span class="s-tag amber">417 Selective NACKs · −62% Repair Bytes</span>
+      </div>
+
+      <div class="s-body">
+        <!-- Top: 3-Chunk Split -->
+        <div class="svg-box" style="flex: 0 0 96px;">
+          <svg viewBox="0 0 1180 82" xmlns="http://www.w3.org/2000/svg" font-family="'Segoe UI', Inter, sans-serif">
+            <rect x="12" y="10" width="236" height="62" rx="8" fill="#0b1f3a"/>
+            <text x="130" y="36" font-size="13" font-weight="800" fill="#fff" text-anchor="middle">Top-32 SHA-256 Result</text>
+            <text x="130" y="55" font-size="11" fill="#93c5fd" text-anchor="middle">2 B count + 32 × 40 B = 1,282 B</text>
+            <text x="272" y="48" font-size="22" font-weight="800" fill="#b95c07" text-anchor="middle">⇒</text>
+            <rect x="298" y="10" width="274" height="62" rx="8" fill="#fef4e6" stroke="#b95c07" stroke-width="2"/>
+            <text x="435" y="34" font-size="12.5" font-weight="800" fill="#b95c07" text-anchor="middle">Chunk 0 / 3  (512 B)</text>
+            <text x="435" y="53" font-size="10.8" fill="#334155" text-anchor="middle">22 B Header + 490 B Data (Idx=0)</text>
+            <rect x="588" y="10" width="274" height="62" rx="8" fill="#fef4e6" stroke="#b95c07" stroke-width="2"/>
+            <text x="725" y="34" font-size="12.5" font-weight="800" fill="#b95c07" text-anchor="middle">Chunk 1 / 3  (512 B)</text>
+            <text x="725" y="53" font-size="10.8" fill="#334155" text-anchor="middle">22 B Header + 490 B Data (Idx=1)</text>
+            <rect x="878" y="10" width="288" height="62" rx="8" fill="#e6f6f2" stroke="#0d7a64" stroke-width="2"/>
+            <text x="1022" y="34" font-size="12.5" font-weight="800" fill="#0d7a64" text-anchor="middle">Chunk 2 / 3  (324 B)</text>
+            <text x="1022" y="53" font-size="10.8" fill="#334155" text-anchor="middle">22 B Header + 302 B Data (Total 1,348 B)</text>
+          </svg>
+        </div>
+
+        <!-- Bottom: Left Real Sequence Diagram + Right Visual Naive vs NACK + Buffer Diagram -->
+        <div class="grid-2-wide" style="flex:1;">
+          <div class="svg-box">
+            <svg viewBox="0 0 720 360" xmlns="http://www.w3.org/2000/svg" font-family="'Segoe UI', Inter, sans-serif">
+              <defs>
+                <marker id="n5-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1 L9 5 L0 9 z" fill="#0d7a64"/></marker>
+                <marker id="n5-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1 L9 5 L0 9 z" fill="#b95c07"/></marker>
+                <marker id="n5-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1 L9 5 L0 9 z" fill="#1d5fa7"/></marker>
+              </defs>
+              <rect x="8" y="6" width="704" height="30" rx="7" fill="#0d7a64"/>
+              <text x="22" y="26" font-size="12.2" font-weight="800" fill="#fff">REAL TRACE — official_25dec / 10% Loss Seed 1 / Task 5 (18:49:26 UTC)</text>
+
+              <rect x="38" y="46" width="166" height="30" rx="6" fill="#e6f6f2" stroke="#0d7a64" stroke-width="1.6"/>
+              <text x="121" y="65" font-size="11.5" font-weight="800" fill="#0d7a64" text-anchor="middle">Worker (:56685)</text>
+              <rect x="514" y="46" width="170" height="30" rx="6" fill="#edf4fc" stroke="#1d5fa7" stroke-width="1.6"/>
+              <text x="599" y="65" font-size="11.5" font-weight="800" fill="#1d5fa7" text-anchor="middle">Command Hub (:9000)</text>
+
+              <line x1="121" y1="76" x2="121" y2="348" stroke="#94a3b8" stroke-width="1.8" stroke-dasharray="5,4"/>
+              <line x1="599" y1="76" x2="599" y2="348" stroke="#94a3b8" stroke-width="1.8" stroke-dasharray="5,4"/>
+
+              <line x1="121" y1="108" x2="418" y2="108" stroke="#b92b1e" stroke-width="2.2" stroke-dasharray="6,4"/>
+              <text x="430" y="113" font-size="16" font-weight="900" fill="#b92b1e">✕</text>
+              <text x="274" y="101" font-size="11" font-weight="800" fill="#b92b1e" text-anchor="middle">+500.2 ms: Chunk 0 (512 B) [DROPPED by tc netem]</text>
+
+              <line x1="121" y1="142" x2="595" y2="142" stroke="#0d7a64" stroke-width="2.2" marker-end="url(#n5-t)"/>
+              <text x="360" y="135" font-size="11" font-weight="700" fill="#0d7a64" text-anchor="middle">+500.2 ms: Chunk 1 (512 B) &amp; Chunk 2 (324 B) Arrive</text>
+              <text x="360" y="157" font-size="10" fill="#475569" text-anchor="middle">Hub buffers {1, 2}, sees missing Chunk 0, arms 50 ms NACK timer</text>
+
+              <rect x="462" y="168" width="246" height="36" rx="6" fill="#fef4e6" stroke="#b95c07" stroke-width="1.5"/>
+              <text x="585" y="184" font-size="10.6" font-weight="800" fill="#b95c07" text-anchor="middle">50 ms NACK Fires (+52.4 ms)</text>
+              <text x="585" y="198" font-size="9.6" fill="#334155" text-anchor="middle">Beats Worker's 100 ms full-result RTO!</text>
+
+              <line x1="599" y1="228" x2="125" y2="228" stroke="#b95c07" stroke-width="2.3" marker-end="url(#n5-a)"/>
+              <text x="360" y="221" font-size="11.2" font-weight="800" fill="#b95c07" text-anchor="middle">+552.6 ms: FRAGMENT_NACK (25 B — missing=[0])</text>
+
+              <line x1="121" y1="270" x2="595" y2="270" stroke="#1d5fa7" stroke-width="2.3" marker-end="url(#n5-b)"/>
+              <text x="360" y="263" font-size="11.2" font-weight="800" fill="#1d5fa7" text-anchor="middle">+553.4 ms: Worker Resends ONLY Chunk 0 (512 B)</text>
+              <text x="360" y="285" font-size="10" font-weight="700" fill="#0d7a64" text-anchor="middle">Saved 836 Bytes · Karn skips RTT · Full-result timer NOT reset</text>
+
+              <line x1="599" y1="320" x2="125" y2="320" stroke="#0d7a64" stroke-width="2.3" marker-end="url(#n5-t)"/>
+              <text x="360" y="313" font-size="11.2" font-weight="800" fill="#0d7a64" text-anchor="middle">+553.5 ms: ACK_RESULT (23 B — Code 0: ACCEPTED)</text>
+              <text x="360" y="335" font-size="10" fill="#475569" text-anchor="middle">Reassembled {0, 1, 2} = 1,282 B → Task 5 COMPLETED</text>
+            </svg>
+          </div>
+
+          <!-- Right: 2 Visual Diagrams (Naive vs Selective NACK + Bounded Buffer Map) -->
+          <div style="display:flex; flex-direction:column; gap:12px;">
+            <div class="card white amber" style="flex:1.1;">
+              <div class="card-h">Visual Comparison: Naive vs Selective NACK</div>
+              <div class="svg-box flat">
+                <svg viewBox="0 0 430 175" xmlns="http://www.w3.org/2000/svg" font-family="'Segoe UI', Inter, sans-serif">
+                  <!-- Naive Row -->
+                  <text x="10" y="18" font-size="10.8" font-weight="800" fill="#b92b1e">WITHOUT NACK (Full Timeout Retry):</text>
+                  <rect x="10" y="26" width="160" height="28" rx="5" fill="#fdecea" stroke="#b92b1e" stroke-width="1.3"/>
+                  <text x="90" y="44" font-size="9.8" font-weight="700" fill="#b92b1e" text-anchor="middle">Wait ≥100 ms RTO</text>
+                  <text x="180" y="45" font-size="13" font-weight="800" fill="#b92b1e">→</text>
+                  <rect x="196" y="26" width="222" height="28" rx="5" fill="#b92b1e"/>
+                  <text x="307" y="44" font-size="10" font-weight="800" fill="#fff" text-anchor="middle">Resend ALL 3 Chunks = 1,348 B</text>
+
+                  <!-- RJDAP Row with Sweeping Arcs -->
+                  <text x="10" y="76" font-size="10.8" font-weight="800" fill="#0d7a64">RJDAP 50 ms SELECTIVE NACK ARC:</text>
+                  <line x1="24" y1="114" x2="408" y2="114" stroke="#cbd5e1" stroke-width="2"/>
+                  <!-- Arc 1: Chunk 0 Dropped -->
+                  <path d="M 36 110 A 46 28 0 0 1 128 110" fill="none" stroke="#b92b1e" stroke-width="2" stroke-dasharray="4,3"/>
+                  <text x="82" y="92" font-size="8.8" font-weight="800" fill="#b92b1e" text-anchor="middle">Ch0 ✕</text>
+                  <!-- Arc 2: 50ms NACK return -->
+                  <path d="M 224 118 A 48 24 0 0 1 128 118" fill="none" stroke="#b95c07" stroke-width="2.2"/>
+                  <text x="176" y="136" font-size="8.8" font-weight="800" fill="#b95c07" text-anchor="middle">50 ms NACK (25 B)</text>
+                  <!-- Arc 3: Selective Resend -->
+                  <path d="M 128 110 A 96 36 0 0 1 320 110" fill="none" stroke="#1d5fa7" stroke-width="2.3"/>
+                  <text x="224" y="83" font-size="9" font-weight="800" fill="#1d5fa7" text-anchor="middle">ONLY Ch0 (512 B · −62%)</text>
+                  <!-- Arc 4: ACK_RESULT -->
+                  <path d="M 320 118 A 44 22 0 0 0 404 118" fill="none" stroke="#0d7a64" stroke-width="2.2"/>
+                  <text x="362" y="136" font-size="8.8" font-weight="800" fill="#0d7a64" text-anchor="middle">ACK Code 0</text>
+                  <circle cx="36" cy="114" r="4.5" fill="#0b1f3a"/><circle cx="128" cy="114" r="4.5" fill="#b92b1e"/>
+                  <circle cx="224" cy="114" r="4.5" fill="#b95c07"/><circle cx="320" cy="114" r="4.5" fill="#1d5fa7"/>
+                  <circle cx="404" cy="114" r="4.5" fill="#0d7a64"/>
+
+                  <rect x="10" y="143" width="408" height="28" rx="6" fill="#e6f6f2" stroke="#0d7a64"/>
+                  <text x="214" y="161" font-size="9.6" font-weight="800" fill="#0d7a64" text-anchor="middle">P(≥1 chunk lost @ 10%) = 27.1% → NACK saves 836 B &amp; holds overhead to +8.5%</text>
+                </svg>
+              </div>
+            </div>
+
+            <div class="card white purple" style="flex:0.9;">
+              <div class="card-h">Bounded Reassembly Buffer Architecture</div>
+              <div class="svg-box flat">
+                <svg viewBox="0 0 430 132" xmlns="http://www.w3.org/2000/svg" font-family="'Segoe UI', Inter, sans-serif">
+                  <rect x="10" y="10" width="128" height="64" rx="7" fill="#f2eefb" stroke="#573b9e" stroke-width="1.5"/>
+                  <text x="74" y="30" font-size="10.2" font-weight="800" fill="#573b9e" text-anchor="middle">Key Tuple</text>
+                  <text x="74" y="46" font-size="9.2" fill="#1e293b" text-anchor="middle">(Worker, Task,</text>
+                  <text x="74" y="60" font-size="9.2" fill="#1e293b" text-anchor="middle">Attempt, Frag_ID)</text>
+
+                  <rect x="150" y="10" width="128" height="64" rx="7" fill="#edf4fc" stroke="#1d5fa7" stroke-width="1.5"/>
+                  <text x="214" y="30" font-size="10.2" font-weight="800" fill="#1d5fa7" text-anchor="middle">Memory Caps</text>
+                  <text x="214" y="46" font-size="9.5" font-weight="700" fill="#0b1f3a" text-anchor="middle">4 / worker · 64 total</text>
+                  <text x="214" y="60" font-size="9.2" fill="#475569" text-anchor="middle">Evicts oldest if full</text>
+
+                  <rect x="290" y="10" width="128" height="64" rx="7" fill="#fdecea" stroke="#b92b1e" stroke-width="1.5"/>
+                  <text x="354" y="30" font-size="10.2" font-weight="800" fill="#b92b1e" text-anchor="middle">Hard Bounds</text>
+                  <text x="354" y="46" font-size="9.5" font-weight="700" fill="#0b1f3a" text-anchor="middle">Max 3 NACK rounds</text>
+                  <text x="354" y="60" font-size="9.2" fill="#475569" text-anchor="middle">1,000 ms lifetime</text>
+
+                  <rect x="10" y="84" width="408" height="38" rx="6" fill="#fef4e6" stroke="#b95c07" stroke-width="1.2"/>
+                  <text x="214" y="100" font-size="9.8" font-weight="800" fill="#b95c07" text-anchor="middle">Safety Fallback: If all 3 NACK rounds fail or 1,000 ms expires,</text>
+                  <text x="214" y="114" font-size="9.4" fill="#334155" text-anchor="middle">Hub drops partial record &amp; Worker's full-result RTO resends all 3 chunks.</text>
+                </svg>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="s-footer">
+        <span><strong>RJDAP v1.2</strong> · Fragmentation, Selective NACK &amp; Bounded Reassembly (<code>official_25dec</code> Loss Seed 1)</span>
+        <span>Slide 05 / 12</span>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 6: ADAPTIVE RTO + KARN FLOW + 4-CODE CLASSIFIER TREE ==================== -->
+    <section class="slide" data-title="Adaptive RTO, Karn Rule & Result Classifier">
+      <div class="s-header">
+        <div class="s-header-left">
+          <span class="s-num">06</span>
+          <div>
+            <div class="s-title">Adaptive RTO (RFC 6298 + Karn) &amp; 4-Code Classifier Flowchart</div>
+            <div class="s-sub">Measured RTO convergence on <code>official_25dec</code> Delay Seed 1 + Karn backoff loop + exact result classification decision tree</div>
+          </div>
+        </div>
+        <span class="s-tag">0–3 Duplicates under 150 ms Delay</span>
+      </div>
+
+      <div class="s-body">
+        <div class="grid-2">
+          <!-- Left Column: RTO Convergence Chart + Karn Backoff Diagram -->
+          <div style="display:flex; flex-direction:column; gap:10px;">
+            <div class="card white navy" style="flex:1.2;">
+              <div class="card-h">Measured RTO Convergence — 150 ms Delay Seed 1 <span class="mono-tag">rtt.py</span></div>
+              <div class="svg-box flat">
+                <svg viewBox="0 0 540 218" xmlns="http://www.w3.org/2000/svg" font-family="'Segoe UI', Inter, sans-serif">
+                  <line x1="50" y1="22" x2="520" y2="22" stroke="#e2e8f0"/><line x1="50" y1="62" x2="520" y2="62" stroke="#e2e8f0"/>
+                  <line x1="50" y1="102" x2="520" y2="102" stroke="#e2e8f0"/><line x1="50" y1="142" x2="520" y2="142" stroke="#e2e8f0"/>
+                  <line x1="50" y1="182" x2="520" y2="182" stroke="#64748b" stroke-width="1.5"/>
+                  <line x1="50" y1="16" x2="50" y2="182" stroke="#64748b" stroke-width="1.5"/>
+
+                  <text x="44" y="26" font-size="9.5" fill="#64748b" text-anchor="end">500</text>
+                  <text x="44" y="66" font-size="9.5" fill="#64748b" text-anchor="end">375</text>
+                  <text x="44" y="106" font-size="9.5" fill="#64748b" text-anchor="end">250</text>
+                  <text x="44" y="146" font-size="9.5" fill="#64748b" text-anchor="end">125</text>
+                  <text x="44" y="186" font-size="9.5" fill="#64748b" text-anchor="end">0 ms</text>
+
+                  <!-- Measured RTT 151ms => y=133.7 -->
+                  <line x1="50" y1="134" x2="520" y2="134" stroke="#0d7a64" stroke-width="1.8" stroke-dasharray="5,4"/>
+                  <text x="516" y="129" font-size="9.5" font-weight="700" fill="#0d7a64" text-anchor="end">Measured RTT ≈ 151 ms</text>
+
+                  <!-- RTO Curve -->
+                  <path d="M 50 118 L 94 37 L 148 61 L 222 92 L 310 113 L 415 117 L 516 117" fill="none" stroke="#1d5fa7" stroke-width="3" stroke-linejoin="round"/>
+                  <circle cx="50" cy="118" r="4" fill="#0b1f3a"/><circle cx="94" cy="37" r="4.5" fill="#b92b1e"/>
+                  <circle cx="148" cy="61" r="4" fill="#1d5fa7"/><circle cx="516" cy="117" r="4.5" fill="#0d7a64"/>
+
+                  <rect x="108" y="20" width="146" height="28" rx="5" fill="#fdecea" stroke="#b92b1e"/>
+                  <text x="181" y="32" font-size="9.3" font-weight="800" fill="#b92b1e" text-anchor="middle">T1 Spike: 454 ms</text>
+                  <text x="181" y="43" font-size="8.4" fill="#334155" text-anchor="middle">SRTT=151, RTTVAR=75.5</text>
+
+                  <rect x="336" y="78" width="174" height="28" rx="5" fill="#e6f6f2" stroke="#0d7a64"/>
+                  <text x="423" y="90" font-size="9.5" font-weight="800" fill="#0d7a64" text-anchor="middle">Converged: 201 ms</text>
+                  <text x="423" y="101" font-size="8.4" fill="#334155" text-anchor="middle">151 ms RTT + 50 ms margin</text>
+
+                  <text x="50" y="196" font-size="9.2" fill="#64748b" text-anchor="middle">Init</text>
+                  <text x="94" y="196" font-size="9.2" fill="#64748b" text-anchor="middle">T1</text>
+                  <text x="148" y="196" font-size="9.2" fill="#64748b" text-anchor="middle">T5</text>
+                  <text x="310" y="196" font-size="9.2" fill="#64748b" text-anchor="middle">T40</text>
+                  <text x="516" y="196" font-size="9.2" fill="#64748b" text-anchor="middle">T1000</text>
+                  <text x="285" y="213" font-size="9.8" font-weight="700" fill="#0b1f3a" text-anchor="middle">RTO = clamp(SRTT + max(50 ms, 4 × RTTVAR), 100 ms, 1,000 ms)</text>
+                </svg>
+              </div>
+            </div>
+
+            <!-- Karn's Rule & Backoff Flow Diagram -->
+            <div class="card white purple" style="flex:0.8;">
+              <div class="card-h">Karn's Algorithm &amp; Exponential Backoff Loop</div>
+              <div class="svg-box flat">
+                <svg viewBox="0 0 540 132" xmlns="http://www.w3.org/2000/svg" font-family="'Segoe UI', Inter, sans-serif">
+                  <defs>
+                    <marker id="k6-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 z" fill="#0d7a64"/></marker>
+                    <marker id="k6-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 z" fill="#b92b1e"/></marker>
+                  </defs>
+                  <rect x="10" y="34" width="136" height="62" rx="8" fill="#edf4fc" stroke="#1d5fa7" stroke-width="1.6"/>
+                  <text x="78" y="56" font-size="10.8" font-weight="800" fill="#1d5fa7" text-anchor="middle">ACK_DISPATCH</text>
+                  <text x="78" y="72" font-size="9.5" fill="#334155" text-anchor="middle">First try only?</text>
+                  <text x="78" y="86" font-size="9" fill="#64748b" text-anchor="middle">(sends == 1)</text>
+
+                  <line x1="146" y1="48" x2="210" y2="28" stroke="#0d7a64" stroke-width="2" marker-end="url(#k6-t)"/>
+                  <text x="174" y="28" font-size="9.2" font-weight="800" fill="#0d7a64">YES</text>
+                  <rect x="214" y="8" width="314" height="48" rx="7" fill="#e6f6f2" stroke="#0d7a64" stroke-width="1.5"/>
+                  <text x="371" y="27" font-size="10.5" font-weight="800" fill="#0d7a64" text-anchor="middle">Update SRTT &amp; RTTVAR (RFC 6298)</text>
+                  <text x="371" y="44" font-size="9.4" fill="#334155" text-anchor="middle">Clear backoff multiplier · Clamp RTO ∈ [100, 1000] ms</text>
+
+                  <line x1="146" y1="80" x2="210" y2="100" stroke="#b92b1e" stroke-width="2" marker-end="url(#k6-r)"/>
+                  <text x="172" y="106" font-size="9.2" font-weight="800" fill="#b92b1e">RETRY</text>
+                  <rect x="214" y="72" width="314" height="50" rx="7" fill="#fdecea" stroke="#b92b1e" stroke-width="1.5"/>
+                  <text x="371" y="92" font-size="10.5" font-weight="800" fill="#b92b1e" text-anchor="middle">Karn Skip: Do NOT Sample RTT!</text>
+                  <text x="371" y="109" font-size="9.4" fill="#334155" text-anchor="middle">On timeout: RTO = min(2 × RTO, 1,000 ms)</text>
+                </svg>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Column: Visual Decision-Tree Flowchart for 4-Code Result Classifier -->
+          <div class="card white teal">
+            <div class="card-h">Hub 4-Code Result Classifier Decision Tree <span class="mono-tag">task_manager.py</span></div>
+            <div class="svg-box flat">
+              <svg viewBox="0 0 540 440" xmlns="http://www.w3.org/2000/svg" font-family="'Segoe UI', Inter, sans-serif">
+                <defs>
+                  <marker id="d6-n" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 z" fill="#0b1f3a"/></marker>
+                  <marker id="d6-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 z" fill="#0d7a64"/></marker>
+                  <marker id="d6-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 z" fill="#b92b1e"/></marker>
+                  <marker id="d6-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 z" fill="#b95c07"/></marker>
+                </defs>
+
+                <!-- Input -->
+                <rect x="135" y="8" width="270" height="40" rx="20" fill="#0b1f3a"/>
+                <text x="270" y="33" font-size="11.5" font-weight="800" fill="#fff" text-anchor="middle">Reassembled 1,282 B TASK_RESULT</text>
+                <line x1="270" y1="48" x2="270" y2="72" stroke="#0b1f3a" stroke-width="2" marker-end="url(#d6-n)"/>
+
+                <!-- Check 1: Already Completed? -->
+                <rect x="125" y="76" width="290" height="44" rx="8" fill="#edf4fc" stroke="#1d5fa7" stroke-width="1.8"/>
+                <text x="270" y="96" font-size="11.2" font-weight="800" fill="#1d5fa7" text-anchor="middle">1. Is Task already COMPLETED?</text>
+                <text x="270" y="112" font-size="9.5" fill="#475569" text-anchor="middle">(Immutable result already stored?)</text>
+
+                <!-- YES branch (right -> Compare bytes) -->
+                <path d="M 415 98 L 468 98 L 468 150" fill="none" stroke="#1d5fa7" stroke-width="2" marker-end="url(#d6-n)"/>
+                <text x="444" y="91" font-size="9.8" font-weight="800" fill="#1d5fa7">YES</text>
+
+                <rect x="330" y="154" width="198" height="46" rx="8" fill="#f2eefb" stroke="#573b9e" stroke-width="1.6"/>
+                <text x="429" y="174" font-size="10.8" font-weight="800" fill="#573b9e" text-anchor="middle">Direct Byte Comparison</text>
+                <text x="429" y="190" font-size="9.3" fill="#334155" text-anchor="middle">payload == stored_bytes?</text>
+
+                <!-- Match -> Code 1 -->
+                <path d="M 380 200 L 380 236" fill="none" stroke="#1d5fa7" stroke-width="2" marker-end="url(#d6-n)"/>
+                <text x="364" y="222" font-size="9.2" font-weight="800" fill="#1d5fa7">EQ</text>
+                <rect x="292" y="240" width="122" height="62" rx="8" fill="#edf4fc" stroke="#1d5fa7" stroke-width="2"/>
+                <text x="353" y="261" font-size="11.5" font-weight="900" fill="#1d5fa7" text-anchor="middle">CODE 1</text>
+                <text x="353" y="277" font-size="9.8" font-weight="800" fill="#0b1f3a" text-anchor="middle">DUPLICATE_OK</text>
+                <text x="353" y="292" font-size="8.8" fill="#475569" text-anchor="middle">Idempotent ACK</text>
+
+                <!-- Mismatch -> Code 2 -->
+                <path d="M 480 200 L 480 236" fill="none" stroke="#b92b1e" stroke-width="2" marker-end="url(#d6-r)"/>
+                <text x="498" y="222" font-size="9.2" font-weight="800" fill="#b92b1e">NEQ</text>
+                <rect x="424" y="240" width="106" height="62" rx="8" fill="#fdecea" stroke="#b92b1e" stroke-width="2"/>
+                <text x="477" y="261" font-size="11.5" font-weight="900" fill="#b92b1e" text-anchor="middle">CODE 2</text>
+                <text x="477" y="277" font-size="9.8" font-weight="800" fill="#b92b1e" text-anchor="middle">CONFLICT</text>
+                <text x="477" y="292" font-size="8.8" fill="#475569" text-anchor="middle">0 in 20k runs!</text>
+
+                <!-- NO branch (left -> Active Owner, Attempt, Deadline) -->
+                <path d="M 125 98 L 106 98 L 106 150" fill="none" stroke="#0d7a64" stroke-width="2" marker-end="url(#d6-t)"/>
+                <text x="92" y="91" font-size="9.8" font-weight="800" fill="#0d7a64">NO</text>
+
+                <rect x="14" y="154" width="256" height="58" rx="8" fill="#fef4e6" stroke="#b95c07" stroke-width="1.8"/>
+                <text x="142" y="174" font-size="10.8" font-weight="800" fill="#b95c07" text-anchor="middle">2. Strict Fencing Check</text>
+                <text x="142" y="190" font-size="9.5" fill="#1e293b" text-anchor="middle">Owner == Worker_ID AND Attempt == k</text>
+                <text x="142" y="204" font-size="9.5" fill="#1e293b" text-anchor="middle">AND now ≤ lease_deadline?</text>
+
+                <!-- PASS -> Code 0 -->
+                <path d="M 80 212 L 80 246" fill="none" stroke="#0d7a64" stroke-width="2.2" marker-end="url(#d6-t)"/>
+                <text x="58" y="234" font-size="9.5" font-weight="800" fill="#0d7a64">PASS</text>
+                <rect x="14" y="250" width="132" height="68" rx="8" fill="#0d7a64"/>
+                <text x="80" y="273" font-size="12" font-weight="900" fill="#fff" text-anchor="middle">CODE 0</text>
+                <text x="80" y="291" font-size="10.2" font-weight="800" fill="#d1fae5" text-anchor="middle">ACCEPTED</text>
+                <text x="80" y="307" font-size="9" fill="#a7f3d0" text-anchor="middle">Store &amp; COMPLETE</text>
+
+                <!-- FAIL -> Code 3 -->
+                <path d="M 214 212 L 214 246" fill="none" stroke="#b95c07" stroke-width="2.2" marker-end="url(#d6-a)"/>
+                <text x="234" y="234" font-size="9.5" font-weight="800" fill="#b95c07">FAIL</text>
+                <rect x="156" y="250" width="124" height="68" rx="8" fill="#fef4e6" stroke="#b95c07" stroke-width="2"/>
+                <text x="218" y="273" font-size="12" font-weight="900" fill="#b95c07" text-anchor="middle">CODE 3</text>
+                <text x="218" y="291" font-size="10" font-weight="800" fill="#0b1f3a" text-anchor="middle">EXPIRED_STALE</text>
+                <text x="218" y="307" font-size="9" fill="#475569" text-anchor="middle">Fenced &amp; Rejected</text>
+
+                <!-- Assign_Seq Worker Guard Box at Bottom -->
+                <rect x="14" y="336" width="516" height="94" rx="8" fill="#f8fafc" stroke="#1d5fa7" stroke-width="1.5"/>
+                <text x="28" y="358" font-size="11.2" font-weight="800" fill="#1d5fa7">WORKER-SIDE GUARD: Monotonic Assign_Seq Deduplication</text>
+                <rect x="28" y="368" width="146" height="48" rx="6" fill="#edf4fc" stroke="#1d5fa7"/>
+                <text x="101" y="388" font-size="9.8" font-weight="800" fill="#0b1f3a" text-anchor="middle">TASK_DISPATCH</text>
+                <text x="101" y="404" font-size="9.2" fill="#475569" text-anchor="middle">seq ≤ last_seen?</text>
+                <text x="184" y="396" font-size="14" font-weight="800" fill="#0d7a64">→</text>
+                <rect x="200" y="368" width="316" height="48" rx="6" fill="#e6f6f2" stroke="#0d7a64"/>
+                <text x="358" y="388" font-size="10" font-weight="800" fill="#0d7a64" text-anchor="middle">Reply ACK_DISPATCH Immediately — Skip Re-Compute!</text>
+                <text x="358" y="404" font-size="9.2" fill="#334155" text-anchor="middle">Prevents duplicate CPU work when ACK_DISPATCH is lost</text>
+              </svg>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="s-footer">
+        <span><strong>RJDAP v1.2</strong> · Adaptive RTO, Karn's Rule &amp; 4-Code Classifier Flowchart</span>
+        <span>Slide 06 / 12</span>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 7: DUAL-TIMER ARCHITECTURE + REAL CRASH TIMELINE ==================== -->
+    <section class="slide" data-title="Dual-Timer Defense & Crash Recovery">
+      <div class="s-header">
+        <div class="s-header-left">
+          <span class="s-num">07</span>
+          <div>
+            <div class="s-title">Fault Tolerance: Dual-Timer Priority Diagram &amp; Real Crash Trace</div>
+            <div class="s-sub">Visualizing why Liveness (3 s) runs BEFORE Progress Lease (3 s) + real <code>official_25dec</code> Crash Seed 1 (Task 256)</div>
+          </div>
+        </div>
+        <span class="s-tag red">Exact 1 Reassignment in All 5 Crash Runs</span>
+      </div>
+
+      <div class="s-body">
+        <!-- Top: Visual Dual-Timer Priority Architecture SVG -->
+        <div class="svg-box" style="flex: 0 0 180px;">
+          <svg viewBox="0 0 1180 162" xmlns="http://www.w3.org/2000/svg" font-family="'Segoe UI', Inter, sans-serif">
+            <defs>
+              <marker id="dt-n" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 z" fill="#0b1f3a"/></marker>
+              <marker id="dt-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 z" fill="#b92b1e"/></marker>
+              <marker id="dt-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 z" fill="#b95c07"/></marker>
+            </defs>
+            <rect x="12" y="8" width="1156" height="26" rx="6" fill="#0b1f3a"/>
+            <text x="26" y="25" font-size="11.5" font-weight="800" fill="#fff">HUB FAULT-DETECTION PIPELINE  (Order Matters: Check Worker Liveness BEFORE Task Lease)</text>
+
+            <!-- Hub Tick -->
+            <rect x="18" y="54" width="124" height="84" rx="8" fill="#edf4fc" stroke="#1d5fa7" stroke-width="1.8"/>
+            <text x="80" y="82" font-size="11.5" font-weight="800" fill="#1d5fa7" text-anchor="middle">Hub Timer</text>
+            <text x="80" y="100" font-size="11.5" font-weight="800" fill="#1d5fa7" text-anchor="middle">Tick</text>
+            <text x="80" y="120" font-size="9.5" fill="#475569" text-anchor="middle">(Every loop)</text>
+
+            <line x1="142" y1="96" x2="174" y2="96" stroke="#0b1f3a" stroke-width="2.2" marker-end="url(#dt-n)"/>
+
+            <!-- Check 1: Liveness -->
+            <rect x="178" y="46" width="234" height="100" rx="8" fill="#fdecea" stroke="#b92b1e" stroke-width="2"/>
+            <text x="295" y="68" font-size="11.8" font-weight="800" fill="#b92b1e" text-anchor="middle">CHECK 1: Worker Liveness</text>
+            <text x="295" y="86" font-size="10.2" fill="#1e293b" text-anchor="middle">now − last_valid_pkt &gt; 3,000 ms?</text>
+            <rect x="194" y="98" width="202" height="38" rx="5" fill="#b92b1e"/>
+            <text x="295" y="114" font-size="9.8" font-weight="800" fill="#fff" text-anchor="middle">IF YES → Worker = DEAD</text>
+            <text x="295" y="129" font-size="9.2" fill="#fee2e2" text-anchor="middle">Fence Attempt · Requeue FRONT</text>
+
+            <line x1="412" y1="96" x2="462" y2="96" stroke="#0b1f3a" stroke-width="2.2" marker-end="url(#dt-n)"/>
+            <text x="437" y="88" font-size="9.5" font-weight="800" fill="#0d7a64" text-anchor="middle">ALIVE</text>
+
+            <!-- Check 2: Progress Lease -->
+            <rect x="466" y="46" width="268" height="100" rx="8" fill="#fef4e6" stroke="#b95c07" stroke-width="2"/>
+            <text x="600" y="68" font-size="11.8" font-weight="800" fill="#b95c07" text-anchor="middle">CHECK 2: Progress-Aware Lease</text>
+            <text x="600" y="86" font-size="10.2" fill="#1e293b" text-anchor="middle">No strictly rising SHA progress for 3,000 ms?</text>
+            <rect x="482" y="98" width="236" height="38" rx="5" fill="#b95c07"/>
+            <text x="600" y="114" font-size="9.8" font-weight="800" fill="#fff" text-anchor="middle">IF YES → Worker = QUARANTINED</text>
+            <text x="600" y="129" font-size="9.2" fill="#fef3c7" text-anchor="middle">Fence Attempt · Requeue FRONT</text>
+
+            <line x1="734" y1="96" x2="782" y2="96" stroke="#0b1f3a" stroke-width="2.2" marker-end="url(#dt-n)"/>
+            <text x="758" y="88" font-size="9.5" font-weight="800" fill="#0d7a64" text-anchor="middle">OK</text>
+
+            <!-- Check 3: Strict Fencing -->
+            <rect x="786" y="46" width="380" height="100" rx="8" fill="#e6f6f2" stroke="#0d7a64" stroke-width="2"/>
+            <text x="976" y="68" font-size="11.8" font-weight="800" fill="#0d7a64" text-anchor="middle">HEALTHY EXECUTION + STRICT FENCING</text>
+            <text x="976" y="88" font-size="10.2" fill="#1e293b" text-anchor="middle">• Busy HB every 250 ms refreshes BOTH timers when progress rises.</text>
+            <text x="976" y="106" font-size="10.2" fill="#1e293b" text-anchor="middle">• Why Liveness first? A crashed worker is marked DEAD cleanly,</text>
+            <text x="976" y="122" font-size="10.2" fill="#0d7a64" font-weight="700" text-anchor="middle">never misclassified as QUARANTINED; zombie results get Code 3.</text>
+          </svg>
+        </div>
+
+        <!-- Bottom: Real Crash Seed 1 Timeline SVG -->
+        <div class="svg-box" style="flex:1;">
+          <svg viewBox="0 0 1180 285" xmlns="http://www.w3.org/2000/svg" font-family="'Segoe UI', Inter, sans-serif">
+            <rect x="10" y="6" width="1160" height="30" rx="7" fill="#b92b1e"/>
+            <text x="26" y="26" font-size="12.8" font-weight="800" fill="#fff">REAL CRASH TIMELINE — official_25dec / Crash Seed 1 / Task 256 (2026-12-25 18:37:53 UTC)</text>
+
+            <line x1="48" y1="154" x2="1136" y2="154" stroke="#cbd5e1" stroke-width="3.5" stroke-linecap="round"/>
+            <!-- Sweeping Recovery Arcs along Crash Timeline -->
+            <path d="M 96 146 A 81 36 0 0 1 258 146" fill="none" stroke="#1d5fa7" stroke-width="2.2"/>
+            <path d="M 258 146 A 168 62 0 0 1 594 146" fill="none" stroke="#b92b1e" stroke-width="2.6" stroke-dasharray="7,4"/>
+            <path d="M 594 162 A 91 34 0 0 0 776 162" fill="none" stroke="#b95c07" stroke-width="2.5"/>
+            <path d="M 776 146 A 152 54 0 0 1 1080 146" fill="none" stroke="#0d7a64" stroke-width="2.6"/>
+
+            <circle cx="96" cy="154" r="9" fill="#1d5fa7"/>
+            <text x="96" y="182" font-size="12" font-weight="800" fill="#1d5fa7" text-anchor="middle">+0 ms</text>
+            <rect x="20" y="54" width="154" height="78" rx="8" fill="#edf4fc" stroke="#1d5fa7" stroke-width="1.6"/>
+            <text x="97" y="75" font-size="11.5" font-weight="800" fill="#1d5fa7" text-anchor="middle">Dispatch Attempt 1</text>
+            <text x="97" y="94" font-size="10.2" fill="#1e293b" text-anchor="middle">Task 256 → W1 (:33915)</text>
+            <text x="97" y="110" font-size="10" fill="#475569" text-anchor="middle">ACK_DISPATCH in &lt;1 ms</text>
+            <text x="97" y="124" font-size="9.5" fill="#0d7a64" text-anchor="middle">RTO = 100 ms</text>
+
+            <circle cx="258" cy="154" r="10" fill="#b92b1e"/>
+            <text x="258" y="182" font-size="12" font-weight="800" fill="#b92b1e" text-anchor="middle">+52 ms</text>
+            <rect x="184" y="196" width="150" height="74" rx="8" fill="#b92b1e"/>
+            <text x="259" y="218" font-size="12" font-weight="800" fill="#fff" text-anchor="middle">SIGKILL Worker 1</text>
+            <text x="259" y="236" font-size="10.2" fill="#fee2e2" text-anchor="middle">18:37:53.080 UTC</text>
+            <text x="259" y="253" font-size="10" fill="#fecaca" text-anchor="middle">Killed mid-hashing!</text>
+
+            <rect x="348" y="96" width="160" height="40" rx="6" fill="#fdecea" stroke="#b92b1e" stroke-width="1.3"/>
+            <text x="428" y="114" font-size="10.8" font-weight="800" fill="#b92b1e" text-anchor="middle">3,004 ms Silence</text>
+            <text x="428" y="129" font-size="9.5" fill="#334155" text-anchor="middle">No packets from W1</text>
+
+            <circle cx="594" cy="154" r="10" fill="#b92b1e"/>
+            <text x="594" y="182" font-size="12" font-weight="800" fill="#b92b1e" text-anchor="middle">+3,004 ms</text>
+            <rect x="498" y="54" width="192" height="78" rx="8" fill="#fdecea" stroke="#b92b1e" stroke-width="1.8"/>
+            <text x="594" y="75" font-size="11.5" font-weight="800" fill="#b92b1e" text-anchor="middle">Hub Marks W1 DEAD</text>
+            <text x="594" y="94" font-size="10.2" fill="#1e293b" text-anchor="middle">Liveness checked FIRST</text>
+            <text x="594" y="110" font-size="10" fill="#1e293b" text-anchor="middle">Fences Attempt 1</text>
+            <text x="594" y="124" font-size="10" font-weight="700" fill="#b92b1e" text-anchor="middle">Requeues Task 256 FRONT</text>
+
+            <circle cx="776" cy="154" r="9" fill="#1d5fa7"/>
+            <text x="776" y="182" font-size="12" font-weight="800" fill="#1d5fa7" text-anchor="middle">+3,170 ms</text>
+            <rect x="682" y="196" width="188" height="74" rx="8" fill="#edf4fc" stroke="#1d5fa7" stroke-width="1.6"/>
+            <text x="776" y="217" font-size="11.5" font-weight="800" fill="#1d5fa7" text-anchor="middle">Reassigned (+166 ms)</text>
+            <text x="776" y="235" font-size="10.2" fill="#1e293b" text-anchor="middle">Task 256 Attempt 2 → :55691</text>
+            <text x="776" y="252" font-size="10" fill="#475569" text-anchor="middle">ACK_DISPATCH in &lt;1 ms</text>
+
+            <circle cx="928" cy="154" r="8" fill="#0d7a64"/>
+            <text x="928" y="182" font-size="11.5" font-weight="800" fill="#0d7a64" text-anchor="middle">+3,424 ms</text>
+            <rect x="854" y="64" width="148" height="62" rx="8" fill="#e6f6f2" stroke="#0d7a64" stroke-width="1.5"/>
+            <text x="928" y="85" font-size="11" font-weight="800" fill="#0d7a64" text-anchor="middle">Active Heartbeat</text>
+            <text x="928" y="103" font-size="10" fill="#1e293b" text-anchor="middle">30 B · Progress rising</text>
+            <text x="928" y="118" font-size="9.5" fill="#475569" text-anchor="middle">Lease refreshed</text>
+
+            <circle cx="1080" cy="154" r="10" fill="#0d7a64"/>
+            <text x="1080" y="182" font-size="12" font-weight="800" fill="#0d7a64" text-anchor="middle">+3,613 ms</text>
+            <rect x="992" y="196" width="174" height="74" rx="8" fill="#0d7a64"/>
+            <text x="1079" y="218" font-size="12" font-weight="800" fill="#fff" text-anchor="middle">Task 256 COMPLETED</text>
+            <text x="1079" y="236" font-size="10.2" fill="#d1fae5" text-anchor="middle">3 chunks (1,282 B) → Code 0</text>
+            <text x="1079" y="253" font-size="10" fill="#a7f3d0" text-anchor="middle">0 lost · 0 duplicates</text>
+          </svg>
+        </div>
+      </div>
+
+      <div class="s-footer">
+        <span><strong>RJDAP v1.2</strong> · Dual-Timer Fault Detection &amp; Real Crash Recovery (<code>official_25dec</code> Crash Seed 1)</span>
+        <span>Slide 07 / 12</span>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 8: OFFICIAL RESULTS I (COMPLETION + TIME ANATOMY DIAGRAM) ==================== -->
+    <section class="slide" data-title="Results I — Completion Time & Anatomy">
+      <div class="s-header">
+        <div class="s-header-left">
+          <span class="s-num">08</span>
+          <div>
+            <div class="s-title">Official Results I: Completion Time &amp; Where Every Second Goes</div>
+            <div class="s-sub">Linux <code>tc netem</code> + <code>tcpdump</code> (6 vCPUs, Python 3.14) · 5 seeds × 4 scenarios = 20 runs · <strong>Dataset: <code>official_25dec</code></strong></div>
+          </div>
+        </div>
+        <span class="s-tag teal">20 / 20 PASS · 0 FAILED</span>
+      </div>
+
+      <div class="s-body">
+        <div class="kpi-row">
+          <div class="kpi-box teal"><div class="kv">20 / 20</div><div class="kl">Official Runs Passed (0 Failed)</div></div>
+          <div class="kpi-box blue"><div class="kv">112.4 s</div><div class="kl">Baseline Median (1,000 Tasks)</div></div>
+          <div class="kpi-box amber"><div class="kv">+8.5%</div><div class="kl">10% Loss Overhead (NACK!)</div></div>
+          <div class="kpi-box red"><div class="kv">+23.3%</div><div class="kl">Crash Overhead (3 Survivors)</div></div>
+        </div>
+
+        <div class="grid-2" style="flex:1;">
+          <!-- Left: Median Completion Time with Whiskers -->
+          <div class="card white navy">
+            <div class="card-h">Median Completion Time &amp; Min–Max Range <span class="mono-tag">n = 5 / scenario</span></div>
+            <div class="svg-box flat">
+              <svg viewBox="0 0 560 335" xmlns="http://www.w3.org/2000/svg" font-family="'Segoe UI', Inter, sans-serif">
+                <line x1="56" y1="35" x2="540" y2="35" stroke="#e2e8f0"/><line x1="56" y1="95" x2="540" y2="95" stroke="#e2e8f0"/>
+                <line x1="56" y1="155" x2="540" y2="155" stroke="#e2e8f0"/><line x1="56" y1="215" x2="540" y2="215" stroke="#e2e8f0"/>
+                <line x1="56" y1="275" x2="540" y2="275" stroke="#64748b" stroke-width="1.8"/>
+                <line x1="56" y1="26" x2="56" y2="275" stroke="#64748b" stroke-width="1.8"/>
+
+                <text x="48" y="39" font-size="10.5" fill="#64748b" text-anchor="end">180s</text>
+                <text x="48" y="99" font-size="10.5" fill="#64748b" text-anchor="end">135s</text>
+                <text x="48" y="159" font-size="10.5" fill="#64748b" text-anchor="end">90s</text>
+                <text x="48" y="219" font-size="10.5" fill="#64748b" text-anchor="end">45s</text>
+                <text x="48" y="279" font-size="10.5" fill="#64748b" text-anchor="end">0s</text>
+
+                <!-- 1.3333 px/s -->
+                <line x1="56" y1="125.2" x2="540" y2="125.2" stroke="#0d7a64" stroke-width="1.4" stroke-dasharray="5,4"/>
+
+                <!-- Baseline 112.383 s -->
+                <rect x="84" y="125.2" width="78" height="149.8" rx="6" fill="#0d7a64"/>
+                <line x1="123" y1="123.5" x2="123" y2="128.0" stroke="#0b1f3a" stroke-width="2.4"/>
+                <line x1="113" y1="123.5" x2="133" y2="123.5" stroke="#0b1f3a" stroke-width="2"/>
+                <line x1="113" y1="128.0" x2="133" y2="128.0" stroke="#0b1f3a" stroke-width="2"/>
+                <text x="123" y="112" font-size="13" font-weight="800" fill="#0d7a64" text-anchor="middle">112.4 s</text>
+                <text x="123" y="295" font-size="11.5" font-weight="800" fill="#0b1f3a" text-anchor="middle">Baseline</text>
+                <text x="123" y="311" font-size="9.8" fill="#64748b" text-anchor="middle">110.3–113.6 s</text>
+
+                <!-- Loss 121.925 s -->
+                <rect x="202" y="112.4" width="78" height="162.6" rx="6" fill="#b95c07"/>
+                <line x1="241" y1="109.5" x2="241" y2="114.8" stroke="#0b1f3a" stroke-width="2.4"/>
+                <line x1="231" y1="109.5" x2="251" y2="109.5" stroke="#0b1f3a" stroke-width="2"/>
+                <line x1="231" y1="114.8" x2="251" y2="114.8" stroke="#0b1f3a" stroke-width="2"/>
+                <text x="241" y="99" font-size="13" font-weight="800" fill="#b95c07" text-anchor="middle">121.9 s</text>
+                <text x="241" y="83" font-size="10.5" font-weight="700" fill="#b95c07" text-anchor="middle">(+8.5%)</text>
+                <text x="241" y="295" font-size="11.5" font-weight="800" fill="#0b1f3a" text-anchor="middle">10% Loss</text>
+                <text x="241" y="311" font-size="9.8" fill="#64748b" text-anchor="middle">120.2–124.1 s</text>
+
+                <!-- Crash 138.514 s -->
+                <rect x="320" y="90.3" width="78" height="184.7" rx="6" fill="#b92b1e"/>
+                <line x1="359" y1="88.6" x2="359" y2="105.2" stroke="#0b1f3a" stroke-width="2.4"/>
+                <line x1="349" y1="88.6" x2="369" y2="88.6" stroke="#0b1f3a" stroke-width="2"/>
+                <line x1="349" y1="105.2" x2="369" y2="105.2" stroke="#0b1f3a" stroke-width="2"/>
+                <text x="359" y="77" font-size="13" font-weight="800" fill="#b92b1e" text-anchor="middle">138.5 s</text>
+                <text x="359" y="61" font-size="10.5" font-weight="700" fill="#b92b1e" text-anchor="middle">(+23.3%)</text>
+                <text x="359" y="295" font-size="11.5" font-weight="800" fill="#0b1f3a" text-anchor="middle">Crash</text>
+                <text x="359" y="311" font-size="9.8" fill="#64748b" text-anchor="middle">127.3–139.8 s</text>
+
+                <!-- Delay 150.439 s -->
+                <rect x="438" y="74.4" width="78" height="200.6" rx="6" fill="#1d5fa7"/>
+                <line x1="477" y1="70.3" x2="477" y2="76.3" stroke="#0b1f3a" stroke-width="2.4"/>
+                <line x1="467" y1="70.3" x2="487" y2="70.3" stroke="#0b1f3a" stroke-width="2"/>
+                <line x1="467" y1="76.3" x2="487" y2="76.3" stroke="#0b1f3a" stroke-width="2"/>
+                <text x="477" y="60" font-size="13" font-weight="800" fill="#1d5fa7" text-anchor="middle">150.4 s</text>
+                <text x="477" y="44" font-size="10.5" font-weight="700" fill="#1d5fa7" text-anchor="middle">(+33.9%)</text>
+                <text x="477" y="295" font-size="11.5" font-weight="800" fill="#0b1f3a" text-anchor="middle">150ms Delay</text>
+                <text x="477" y="311" font-size="9.8" fill="#64748b" text-anchor="middle">149.0–153.5 s</text>
+              </svg>
+            </div>
+          </div>
+
+          <!-- Right: Visual Stacked Time-Anatomy Breakdown Diagram + Acceptance Table -->
+          <div style="display:flex; flex-direction:column; gap:10px;">
+            <div class="card white teal" style="flex:1.15;">
+              <div class="card-h">Visual Anatomy: Where Does Every Second Go? <span class="mono-tag">Physics Check</span></div>
+              <div class="svg-box flat">
+                <svg viewBox="0 0 540 200" xmlns="http://www.w3.org/2000/svg" font-family="'Segoe UI', Inter, sans-serif">
+                  <!-- Scale: 155s = 400px => 2.58 px/s, start x=106 -->
+                  <!-- Baseline: 112.0s compute + 0.4s idle -->
+                  <text x="98" y="34" font-size="11" font-weight="800" fill="#0b1f3a" text-anchor="end">Baseline</text>
+                  <rect x="106" y="18" width="289" height="24" rx="4" fill="#0d7a64"/>
+                  <text x="250" y="34" font-size="9.8" font-weight="800" fill="#fff" text-anchor="middle">SHA-256 Compute (~112.0 s · 99.6%)</text>
+                  <rect x="396" y="18" width="4" height="24" rx="1" fill="#94a3b8"/>
+                  <text x="408" y="34" font-size="9.5" font-weight="700" fill="#0d7a64">0.4 s idle</text>
+
+                  <!-- 10% Loss: 111.6s compute + 10.3s NACK/RTO -->
+                  <text x="98" y="74" font-size="11" font-weight="800" fill="#0b1f3a" text-anchor="end">10% Loss</text>
+                  <rect x="106" y="58" width="288" height="24" rx="4" fill="#0d7a64"/>
+                  <text x="250" y="74" font-size="9.8" font-weight="700" fill="#fff" text-anchor="middle">Compute (~111.6 s)</text>
+                  <rect x="395" y="58" width="28" height="24" rx="4" fill="#b95c07"/>
+                  <text x="430" y="74" font-size="9.5" font-weight="800" fill="#b95c07">+10.3 s NACK/Retry</text>
+
+                  <!-- Crash: 112s base + 26.5s 3-worker penalty & 3s detection -->
+                  <text x="98" y="114" font-size="11" font-weight="800" fill="#0b1f3a" text-anchor="end">Crash</text>
+                  <rect x="106" y="98" width="288" height="24" rx="4" fill="#0d7a64"/>
+                  <text x="250" y="114" font-size="9.8" font-weight="700" fill="#fff" text-anchor="middle">Base 4-Worker Compute</text>
+                  <rect x="395" y="98" width="68" height="24" rx="4" fill="#b92b1e"/>
+                  <text x="429" y="114" font-size="9.2" font-weight="800" fill="#fff" text-anchor="middle">+26.1 s</text>
+                  <text x="470" y="114" font-size="9.2" font-weight="700" fill="#b92b1e">3-Worker</text>
+
+                  <!-- Delay: 111.2s compute + 39.2s RTT wait -->
+                  <text x="98" y="154" font-size="11" font-weight="800" fill="#0b1f3a" text-anchor="end">150ms Delay</text>
+                  <rect x="106" y="138" width="287" height="24" rx="4" fill="#0d7a64"/>
+                  <text x="249" y="154" font-size="9.8" font-weight="700" fill="#fff" text-anchor="middle">Compute (~111.2 s)</text>
+                  <rect x="394" y="138" width="102" height="24" rx="4" fill="#1d5fa7"/>
+                  <text x="445" y="154" font-size="9.5" font-weight="800" fill="#fff" text-anchor="middle">+39.2 s RTT</text>
+
+                  <rect x="12" y="172" width="516" height="24" rx="5" fill="#f1f5f9" stroke="#cbd5e1"/>
+                  <text x="270" y="188" font-size="9.6" font-weight="700" fill="#0b1f3a" text-anchor="middle">Delay proof: 250 tasks/worker × 150 ms RTT = 37.5 s theoretical ≈ 39.2 s measured!</text>
+                </svg>
+              </div>
+            </div>
+
+            <!-- Compact Acceptance Matrix -->
+            <div style="background:#fff; border:1.5px solid var(--border); border-radius:10px; overflow:hidden;">
+              <table class="clean">
+                <thead><tr><th>Scenario</th><th>Runs</th><th>Median</th><th>Reasg.</th><th>Dups (Min–Max)</th><th>Result</th></tr></thead>
+                <tbody>
+                  <tr><td><strong>Baseline</strong></td><td class="mono">5/5</td><td class="mono">112.4 s</td><td class="mono">0</td><td class="mono">0 (0–0)</td><td><span class="badge-pass">PASS</span></td></tr>
+                  <tr><td><strong>10% Loss</strong></td><td class="mono">5/5</td><td class="mono">121.9 s</td><td class="mono">0</td><td class="mono">17 (14–26)</td><td><span class="badge-pass">PASS</span></td></tr>
+                  <tr><td><strong>Worker Crash</strong></td><td class="mono">5/5</td><td class="mono">138.5 s</td><td class="mono">1</td><td class="mono">0 (0–0)</td><td><span class="badge-pass">PASS</span></td></tr>
+                  <tr><td><strong>150 ms Delay</strong></td><td class="mono">5/5</td><td class="mono">150.4 s</td><td class="mono">0</td><td class="mono">2 (0–3)</td><td><span class="badge-pass">PASS</span></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="s-footer">
+        <span><strong>RJDAP v1.2</strong> · Official Experimental Results I (<code>official_25dec/aggregate.csv</code>)</span>
+        <span>Slide 08 / 12</span>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 9: OFFICIAL RESULTS II (IDLE + DUPS + 20-RUN HEATMAP) ==================== -->
+    <section class="slide" data-title="Results II — Idle, Duplicates & 20-Run Heatmap">
+      <div class="s-header">
+        <div class="s-header-left">
+          <span class="s-num">09</span>
+          <div>
+            <div class="s-title">Official Results II: Worker Idle Time, Duplicates &amp; 20-Run Matrix</div>
+            <div class="s-sub">Uniform load balancing across W1–W4, per-seed duplicate counts, and full 20-run pass heatmap (<code>official_25dec</code>)</div>
+          </div>
+        </div>
+        <span class="s-tag">99.6% Baseline Utilization · 0 Conflicts</span>
+      </div>
+
+      <div class="s-body">
+        <div class="grid-2">
+          <!-- Left: Grouped Worker Idle Time SVG -->
+          <div class="card white blue">
+            <div class="card-h">Median Worker Idle Time per Scenario (Seconds) <span class="mono-tag">W1–W4</span></div>
+            <div class="svg-box flat">
+              <svg viewBox="0 0 560 355" xmlns="http://www.w3.org/2000/svg" font-family="'Segoe UI', Inter, sans-serif">
+                <line x1="56" y1="36" x2="540" y2="36" stroke="#e2e8f0"/><line x1="56" y1="98.5" x2="540" y2="98.5" stroke="#e2e8f0"/>
+                <line x1="56" y1="161" x2="540" y2="161" stroke="#e2e8f0"/><line x1="56" y1="223.5" x2="540" y2="223.5" stroke="#e2e8f0"/>
+                <line x1="56" y1="286" x2="540" y2="286" stroke="#64748b" stroke-width="1.8"/>
+                <line x1="56" y1="28" x2="56" y2="286" stroke="#64748b" stroke-width="1.8"/>
+
+                <text x="48" y="40" font-size="10.5" fill="#64748b" text-anchor="end">45s</text>
+                <text x="48" y="102" font-size="10.5" fill="#64748b" text-anchor="end">33.8s</text>
+                <text x="48" y="165" font-size="10.5" fill="#64748b" text-anchor="end">22.5s</text>
+                <text x="48" y="227" font-size="10.5" fill="#64748b" text-anchor="end">11.3s</text>
+                <text x="48" y="290" font-size="10.5" fill="#64748b" text-anchor="end">0s</text>
+
+                <!-- 5.555 px/s -> 37.5s = 208.3px => y=77.7 -->
+                <line x1="56" y1="77.7" x2="540" y2="77.7" stroke="#1d5fa7" stroke-width="1.4" stroke-dasharray="5,4"/>
+                <text x="536" y="71" font-size="9.8" font-weight="700" fill="#1d5fa7" text-anchor="end">Theoretical 250 × 150 ms = 37.5 s</text>
+
+                <!-- Baseline -->
+                <rect x="82" y="282" width="16" height="4" rx="2" fill="#0d7a64"/><rect x="101" y="282" width="16" height="4" rx="2" fill="#1d5fa7"/>
+                <rect x="120" y="283" width="16" height="3" rx="2" fill="#573b9e"/><rect x="139" y="282" width="16" height="4" rx="2" fill="#b95c07"/>
+                <text x="118" y="272" font-size="11.5" font-weight="800" fill="#0d7a64" text-anchor="middle">~0.38 s</text>
+                <text x="118" y="306" font-size="11.5" font-weight="800" fill="#0b1f3a" text-anchor="middle">Baseline</text>
+                <text x="118" y="321" font-size="9.5" fill="#64748b" text-anchor="middle">&lt;0.4% idle</text>
+
+                <!-- Crash -->
+                <rect x="200" y="284" width="16" height="2" rx="1" fill="#b92b1e"/><rect x="219" y="283" width="16" height="3" rx="1.5" fill="#1d5fa7"/>
+                <rect x="238" y="282" width="16" height="4" rx="2" fill="#573b9e"/><rect x="257" y="282" width="16" height="4" rx="2" fill="#b95c07"/>
+                <text x="236" y="272" font-size="11.5" font-weight="800" fill="#b92b1e" text-anchor="middle">0.10–0.50 s</text>
+                <text x="236" y="306" font-size="11.5" font-weight="800" fill="#0b1f3a" text-anchor="middle">Crash</text>
+                <text x="236" y="321" font-size="9.5" fill="#64748b" text-anchor="middle">W1 killed early</text>
+
+                <!-- Loss (~10.3s => 57px) -->
+                <rect x="318" y="228" width="16" height="58" rx="3" fill="#0d7a64"/><rect x="337" y="228.5" width="16" height="57.5" rx="3" fill="#1d5fa7"/>
+                <rect x="356" y="230.5" width="16" height="55.5" rx="3" fill="#573b9e"/><rect x="375" y="229" width="16" height="57" rx="3" fill="#b95c07"/>
+                <text x="354" y="218" font-size="12" font-weight="800" fill="#b95c07" text-anchor="middle">~10.3 s</text>
+                <text x="354" y="306" font-size="11.5" font-weight="800" fill="#0b1f3a" text-anchor="middle">10% Loss</text>
+                <text x="354" y="321" font-size="9.5" fill="#64748b" text-anchor="middle">NACK/RTO wait</text>
+
+                <!-- Delay (~39.2s => 218px) -->
+                <rect x="436" y="69" width="16" height="217" rx="3" fill="#0d7a64"/><rect x="455" y="70" width="16" height="216" rx="3" fill="#1d5fa7"/>
+                <rect x="474" y="66.5" width="16" height="219.5" rx="3" fill="#573b9e"/><rect x="493" y="67.5" width="16" height="218.5" rx="3" fill="#b95c07"/>
+                <text x="472" y="55" font-size="12.5" font-weight="800" fill="#1d5fa7" text-anchor="middle">~39.2 s</text>
+                <text x="472" y="306" font-size="11.5" font-weight="800" fill="#0b1f3a" text-anchor="middle">150ms Delay</text>
+                <text x="472" y="321" font-size="9.5" fill="#64748b" text-anchor="middle">1-task stop-wait</text>
+
+                <rect x="78" y="336" width="11" height="11" rx="2" fill="#0d7a64"/><text x="93" y="345" font-size="10.2" fill="#334155">W1</text>
+                <rect x="130" y="336" width="11" height="11" rx="2" fill="#1d5fa7"/><text x="145" y="345" font-size="10.2" fill="#334155">W2</text>
+                <rect x="182" y="336" width="11" height="11" rx="2" fill="#573b9e"/><text x="197" y="345" font-size="10.2" fill="#334155">W3</text>
+                <rect x="234" y="336" width="11" height="11" rx="2" fill="#b95c07"/><text x="249" y="345" font-size="10.2" fill="#334155">W4 (Even FIFO load balance across all 4!)</text>
+              </svg>
+            </div>
+          </div>
+
+          <!-- Right: Top = Per-Seed Duplicates Chart, Bottom = 20-Run Visual Heatmap Grid -->
+          <div style="display:flex; flex-direction:column; gap:10px;">
+            <div class="card white amber" style="flex:0.95;">
+              <div class="card-h">Per-Seed Duplicate Results (Loss vs Delay) <span class="mono-tag">All Code 1</span></div>
+              <div class="svg-box flat">
+                <svg viewBox="0 0 540 168" xmlns="http://www.w3.org/2000/svg" font-family="'Segoe UI', Inter, sans-serif">
+                  <text x="14" y="18" font-size="11" font-weight="800" fill="#b95c07">10% Loss Duplicates (Median = 17)</text>
+                  <line x1="28" y1="138" x2="306" y2="138" stroke="#64748b" stroke-width="1.4"/>
+                  <rect x="42" y="75" width="36" height="63" rx="4" fill="#b95c07"/><text x="60" y="69" font-size="10.5" font-weight="800" fill="#b95c07" text-anchor="middle">17</text><text x="60" y="153" font-size="9.5" fill="#475569" text-anchor="middle">S1</text>
+                  <rect x="94" y="86" width="36" height="52" rx="4" fill="#b95c07"/><text x="112" y="80" font-size="10.5" font-weight="800" fill="#b95c07" text-anchor="middle">14</text><text x="112" y="153" font-size="9.5" fill="#475569" text-anchor="middle">S2</text>
+                  <rect x="146" y="82" width="36" height="56" rx="4" fill="#b95c07"/><text x="164" y="76" font-size="10.5" font-weight="800" fill="#b95c07" text-anchor="middle">15</text><text x="164" y="153" font-size="9.5" fill="#475569" text-anchor="middle">S3</text>
+                  <rect x="198" y="53" width="36" height="85" rx="4" fill="#b95c07"/><text x="216" y="47" font-size="10.5" font-weight="800" fill="#b95c07" text-anchor="middle">23</text><text x="216" y="153" font-size="9.5" fill="#475569" text-anchor="middle">S4</text>
+                  <rect x="250" y="42" width="36" height="96" rx="4" fill="#b95c07"/><text x="268" y="36" font-size="10.5" font-weight="800" fill="#b95c07" text-anchor="middle">26</text><text x="268" y="153" font-size="9.5" fill="#475569" text-anchor="middle">S5</text>
+
+                  <line x1="322" y1="12" x2="322" y2="158" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="4,3"/>
+
+                  <text x="338" y="18" font-size="11" font-weight="800" fill="#1d5fa7">150 ms Delay (Med = 2)</text>
+                  <line x1="338" y1="138" x2="528" y2="138" stroke="#64748b" stroke-width="1.4"/>
+                  <rect x="348" y="129" width="24" height="9" rx="2" fill="#1d5fa7"/><text x="360" y="123" font-size="10" font-weight="800" fill="#1d5fa7" text-anchor="middle">2</text><text x="360" y="153" font-size="9.5" fill="#475569" text-anchor="middle">S1</text>
+                  <rect x="383" y="125" width="24" height="13" rx="2" fill="#1d5fa7"/><text x="395" y="119" font-size="10" font-weight="800" fill="#1d5fa7" text-anchor="middle">3</text><text x="395" y="153" font-size="9.5" fill="#475569" text-anchor="middle">S2</text>
+                  <rect x="418" y="129" width="24" height="9" rx="2" fill="#1d5fa7"/><text x="430" y="123" font-size="10" font-weight="800" fill="#1d5fa7" text-anchor="middle">2</text><text x="430" y="153" font-size="9.5" fill="#475569" text-anchor="middle">S3</text>
+                  <rect x="453" y="136" width="24" height="2" rx="1" fill="#0d7a64"/><text x="465" y="129" font-size="10" font-weight="800" fill="#0d7a64" text-anchor="middle">0</text><text x="465" y="153" font-size="9.5" fill="#475569" text-anchor="middle">S4</text>
+                  <rect x="488" y="136" width="24" height="2" rx="1" fill="#0d7a64"/><text x="500" y="129" font-size="10" font-weight="800" fill="#0d7a64" text-anchor="middle">0</text><text x="500" y="153" font-size="9.5" fill="#475569" text-anchor="middle">S5</text>
+                </svg>
+              </div>
+            </div>
+
+            <!-- 20-Run Visual Heatmap Grid -->
+            <div class="card white teal" style="flex:1.05;">
+              <div class="card-h">Full 20-Run Verification Heatmap <span class="mono-tag">official_25dec</span></div>
+              <div class="svg-box flat">
+                <svg viewBox="0 0 540 176" xmlns="http://www.w3.org/2000/svg" font-family="'Segoe UI', Inter, sans-serif">
+                  <text x="148" y="16" font-size="10" font-weight="800" fill="#475569" text-anchor="middle">Seed 1</text>
+                  <text x="232" y="16" font-size="10" font-weight="800" fill="#475569" text-anchor="middle">Seed 2</text>
+                  <text x="316" y="16" font-size="10" font-weight="800" fill="#475569" text-anchor="middle">Seed 3</text>
+                  <text x="400" y="16" font-size="10" font-weight="800" fill="#475569" text-anchor="middle">Seed 4</text>
+                  <text x="484" y="16" font-size="10" font-weight="800" fill="#475569" text-anchor="middle">Seed 5</text>
+
+                  <!-- Row 1: Baseline -->
+                  <text x="98" y="46" font-size="10.8" font-weight="800" fill="#0b1f3a" text-anchor="end">Baseline</text>
+                  <rect x="110" y="26" width="76" height="30" rx="5" fill="#0d7a64"/><text x="148" y="45" font-size="9.8" font-weight="800" fill="#fff" text-anchor="middle">111.7s ✓</text>
+                  <rect x="194" y="26" width="76" height="30" rx="5" fill="#0d7a64"/><text x="232" y="45" font-size="9.8" font-weight="800" fill="#fff" text-anchor="middle">113.6s ✓</text>
+                  <rect x="278" y="26" width="76" height="30" rx="5" fill="#0d7a64"/><text x="316" y="45" font-size="9.8" font-weight="800" fill="#fff" text-anchor="middle">112.4s ✓</text>
+                  <rect x="362" y="26" width="76" height="30" rx="5" fill="#0d7a64"/><text x="400" y="45" font-size="9.8" font-weight="800" fill="#fff" text-anchor="middle">110.3s ✓</text>
+                  <rect x="446" y="26" width="76" height="30" rx="5" fill="#0d7a64"/><text x="484" y="45" font-size="9.8" font-weight="800" fill="#fff" text-anchor="middle">113.3s ✓</text>
+
+                  <!-- Row 2: Crash -->
+                  <text x="98" y="84" font-size="10.8" font-weight="800" fill="#b92b1e" text-anchor="end">Crash (R=1)</text>
+                  <rect x="110" y="64" width="76" height="30" rx="5" fill="#0d7a64"/><text x="148" y="83" font-size="9.8" font-weight="800" fill="#fff" text-anchor="middle">139.8s ✓</text>
+                  <rect x="194" y="64" width="76" height="30" rx="5" fill="#0d7a64"/><text x="232" y="83" font-size="9.8" font-weight="800" fill="#fff" text-anchor="middle">127.3s ✓</text>
+                  <rect x="278" y="64" width="76" height="30" rx="5" fill="#0d7a64"/><text x="316" y="83" font-size="9.8" font-weight="800" fill="#fff" text-anchor="middle">138.5s ✓</text>
+                  <rect x="362" y="64" width="76" height="30" rx="5" fill="#0d7a64"/><text x="400" y="83" font-size="9.8" font-weight="800" fill="#fff" text-anchor="middle">138.7s ✓</text>
+                  <rect x="446" y="64" width="76" height="30" rx="5" fill="#0d7a64"/><text x="484" y="83" font-size="9.8" font-weight="800" fill="#fff" text-anchor="middle">135.0s ✓</text>
+
+                  <!-- Row 3: Loss -->
+                  <text x="98" y="122" font-size="10.8" font-weight="800" fill="#b95c07" text-anchor="end">10% Loss</text>
+                  <rect x="110" y="102" width="76" height="30" rx="5" fill="#0d7a64"/><text x="148" y="121" font-size="9.8" font-weight="800" fill="#fff" text-anchor="middle">121.7s ✓</text>
+                  <rect x="194" y="102" width="76" height="30" rx="5" fill="#0d7a64"/><text x="232" y="121" font-size="9.8" font-weight="800" fill="#fff" text-anchor="middle">122.7s ✓</text>
+                  <rect x="278" y="102" width="76" height="30" rx="5" fill="#0d7a64"/><text x="316" y="121" font-size="9.8" font-weight="800" fill="#fff" text-anchor="middle">124.1s ✓</text>
+                  <rect x="362" y="102" width="76" height="30" rx="5" fill="#0d7a64"/><text x="400" y="121" font-size="9.8" font-weight="800" fill="#fff" text-anchor="middle">121.9s ✓</text>
+                  <rect x="446" y="102" width="76" height="30" rx="5" fill="#0d7a64"/><text x="484" y="121" font-size="9.8" font-weight="800" fill="#fff" text-anchor="middle">120.2s ✓</text>
+
+                  <!-- Row 4: Delay -->
+                  <text x="98" y="160" font-size="10.8" font-weight="800" fill="#1d5fa7" text-anchor="end">150ms Delay</text>
+                  <rect x="110" y="140" width="76" height="30" rx="5" fill="#0d7a64"/><text x="148" y="159" font-size="9.8" font-weight="800" fill="#fff" text-anchor="middle">151.1s ✓</text>
+                  <rect x="194" y="140" width="76" height="30" rx="5" fill="#0d7a64"/><text x="232" y="159" font-size="9.8" font-weight="800" fill="#fff" text-anchor="middle">149.0s ✓</text>
+                  <rect x="278" y="140" width="76" height="30" rx="5" fill="#0d7a64"/><text x="316" y="159" font-size="9.8" font-weight="800" fill="#fff" text-anchor="middle">153.5s ✓</text>
+                  <rect x="362" y="140" width="76" height="30" rx="5" fill="#0d7a64"/><text x="400" y="159" font-size="9.8" font-weight="800" fill="#fff" text-anchor="middle">149.8s ✓</text>
+                  <rect x="446" y="140" width="76" height="30" rx="5" fill="#0d7a64"/><text x="484" y="159" font-size="9.8" font-weight="800" fill="#fff" text-anchor="middle">150.4s ✓</text>
+                </svg>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="s-footer">
+        <span><strong>RJDAP v1.2</strong> · Worker Idle Time, Duplicates &amp; 20-Run Heatmap (<code>official_25dec</code>)</span>
+        <span>Slide 09 / 12</span>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 10: SIGNATURE FULL-BLEED ARC DIAGRAMS ==================== -->
+    <section class="slide" data-title="Architecture & Protocol Arc Diagrams">
+      <div class="s-header">
+        <div class="s-header-left">
+          <span class="s-num">10</span>
+          <div>
+            <div class="s-title">RJDAP System Architecture &amp; Protocol Conversation Arc Diagrams</div>
+            <div class="s-sub">Upper sweeping arcs = Forward Data &amp; Dispatch Flow · Lower sweeping arcs = Reliability, NACK, RTO, Liveness &amp; Feedback Loops</div>
+          </div>
+        </div>
+        <span class="s-tag purple">Full-System Arc View</span>
+      </div>
+
+      <div class="s-body">
+        <!-- TOP HALF: SYSTEM ARCHITECTURE ARC DIAGRAM -->
+        <div class="svg-box" style="flex:1.05;">
+          <svg viewBox="0 0 1180 265" xmlns="http://www.w3.org/2000/svg" font-family="'Segoe UI', Inter, sans-serif">
+            <defs>
+              <marker id="arc-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 z" fill="#1d5fa7"/></marker>
+              <marker id="arc-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 z" fill="#0d7a64"/></marker>
+              <marker id="arc-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 z" fill="#b95c07"/></marker>
+              <marker id="arc-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 z" fill="#b92b1e"/></marker>
+              <marker id="arc-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 z" fill="#573b9e"/></marker>
+            </defs>
+
+            <rect x="8" y="4" width="1164" height="24" rx="6" fill="#0b1f3a"/>
+            <text x="20" y="20" font-size="11" font-weight="800" fill="#fff">A. SYSTEM ARCHITECTURE ARC DIAGRAM — Subsystem Coupling Across Testbed, Network, Hub &amp; Workers</text>
+
+            <!-- Horizontal Spine at y=148 -->
+            <line x1="65" y1="148" x2="1115" y2="148" stroke="#cbd5e1" stroke-width="2.5"/>
+
+            <!-- UPPER ARCS (Forward Data & Dispatch) -->
+            <!-- Harness (75) -> netem (220) -->
+            <path d="M 75 134 A 72 52 0 0 1 220 134" fill="none" stroke="#573b9e" stroke-width="2.2" marker-end="url(#arc-p)"/>
+            <text x="148" y="77" font-size="9.2" font-weight="700" fill="#573b9e" text-anchor="middle">Apply qdisc</text>
+
+            <!-- Workers (365) -> UDP/CRC (510) -->
+            <path d="M 365 134 A 72 52 0 0 1 510 134" fill="none" stroke="#0d7a64" stroke-width="2.6" marker-end="url(#arc-t)"/>
+            <text x="438" y="77" font-size="9.2" font-weight="800" fill="#0d7a64" text-anchor="middle">3-Chunk Result</text>
+
+            <!-- UDP/CRC (510) -> Hub Loop (655) -->
+            <path d="M 510 134 A 72 52 0 0 1 655 134" fill="none" stroke="#1d5fa7" stroke-width="2.5" marker-end="url(#arc-b)"/>
+            <text x="582" y="77" font-size="9.2" font-weight="800" fill="#1d5fa7" text-anchor="middle">Valid Pkts</text>
+
+            <!-- Hub Loop (655) -> Reassembler (945) -->
+            <path d="M 655 134 A 145 78 0 0 1 945 134" fill="none" stroke="#b95c07" stroke-width="2.2" marker-end="url(#arc-a)"/>
+            <text x="800" y="51" font-size="9.4" font-weight="800" fill="#b95c07" text-anchor="middle">Buffer Chunks {0,1,2} → Reassemble 1,282 B</text>
+
+            <!-- Reassembler (945) -> Task Store (1095) -->
+            <path d="M 945 134 A 75 52 0 0 1 1095 134" fill="none" stroke="#0d7a64" stroke-width="2.6" marker-end="url(#arc-t)"/>
+            <text x="1020" y="77" font-size="9.2" font-weight="800" fill="#0d7a64" text-anchor="middle">Code 0 Store</text>
+
+            <!-- Big Dispatch Arc: Hub Loop (655) -> Workers (365) -->
+            <path d="M 655 134 A 145 86 0 0 0 365 134" fill="none" stroke="#1d5fa7" stroke-width="2.6" marker-end="url(#arc-b)"/>
+            <text x="510" y="42" font-size="9.6" font-weight="800" fill="#1d5fa7" text-anchor="middle">TASK_DISPATCH (42 B · Assign_Seq · Attempt k)</text>
+
+            <!-- LOWER ARCS (Reliability, NACK, RTO, Liveness, Requeue) -->
+            <!-- netem (220) -> Workers (365) -->
+            <path d="M 220 162 A 72 48 0 0 0 365 162" fill="none" stroke="#b92b1e" stroke-width="2" stroke-dasharray="5,3" marker-end="url(#arc-r)"/>
+            <text x="292" y="220" font-size="9.2" font-weight="800" fill="#b92b1e" text-anchor="middle">10% Loss / 150ms</text>
+
+            <!-- Reassembler (945) -> Workers (365) NACK Arc! -->
+            <path d="M 945 162 A 290 88 0 0 1 365 162" fill="none" stroke="#b95c07" stroke-width="2.3" stroke-dasharray="6,3" marker-end="url(#arc-a)"/>
+            <text x="655" y="256" font-size="9.6" font-weight="800" fill="#b95c07" text-anchor="middle">50 ms FRAGMENT_NACK (25 B) → Selective Missing-Chunk Repair</text>
+
+            <!-- Hub Loop (655) -> RTO/Karn (800) -->
+            <path d="M 655 162 A 72 46 0 0 0 800 162" fill="none" stroke="#573b9e" stroke-width="2.1" marker-end="url(#arc-p)"/>
+            <text x="728" y="218" font-size="9.2" font-weight="800" fill="#573b9e" text-anchor="middle">ACK RTT → RTO</text>
+
+            <!-- Task Store (1095) -> Hub Loop (655) Requeue Arc -->
+            <path d="M 1095 162 A 220 68 0 0 1 655 162" fill="none" stroke="#b92b1e" stroke-width="2" marker-end="url(#arc-r)"/>
+            <text x="875" y="236" font-size="9.2" font-weight="800" fill="#b92b1e" text-anchor="middle">3 s Liveness / Lease Expiry → Requeue FRONT</text>
+
+            <!-- 8 Architecture Nodes on Spine -->
+            <rect x="20" y="132" width="110" height="32" rx="16" fill="#573b9e"/><text x="75" y="152" font-size="10" font-weight="800" fill="#fff" text-anchor="middle">Test Harness</text>
+            <rect x="165" y="132" width="110" height="32" rx="16" fill="#b92b1e"/><text x="220" y="152" font-size="10" font-weight="800" fill="#fff" text-anchor="middle">tc netem / pcap</text>
+            <rect x="305" y="132" width="120" height="32" rx="16" fill="#0d7a64"/><text x="365" y="152" font-size="10" font-weight="800" fill="#fff" text-anchor="middle">4 Workers (W1–4)</text>
+            <rect x="455" y="132" width="110" height="32" rx="16" fill="#334155"/><text x="510" y="152" font-size="10" font-weight="800" fill="#fff" text-anchor="middle">UDP + CRC-32</text>
+            <rect x="598" y="132" width="114" height="32" rx="16" fill="#0b1f3a"/><text x="655" y="152" font-size="10" font-weight="800" fill="#fff" text-anchor="middle">Hub Event Loop</text>
+            <rect x="745" y="132" width="110" height="32" rx="16" fill="#573b9e"/><text x="800" y="152" font-size="10" font-weight="800" fill="#fff" text-anchor="middle">RTO / Karn</text>
+            <rect x="888" y="132" width="114" height="32" rx="16" fill="#b95c07"/><text x="945" y="152" font-size="10" font-weight="800" fill="#fff" text-anchor="middle">Reassembler</text>
+            <rect x="1035" y="132" width="122" height="32" rx="16" fill="#1d5fa7"/><text x="1096" y="152" font-size="10" font-weight="800" fill="#fff" text-anchor="middle">Task Store &amp; CSV</text>
+          </svg>
+        </div>
+
+        <!-- BOTTOM HALF: PROTOCOL CONVERSATION ARC DIAGRAM -->
+        <div class="svg-box" style="flex:0.95;">
+          <svg viewBox="0 0 1180 232" xmlns="http://www.w3.org/2000/svg" font-family="'Segoe UI', Inter, sans-serif">
+            <defs>
+              <marker id="ca-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.8" markerHeight="5.8" orient="auto"><path d="M0 1 L9 5 L0 9 z" fill="#1d5fa7"/></marker>
+              <marker id="ca-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.8" markerHeight="5.8" orient="auto"><path d="M0 1 L9 5 L0 9 z" fill="#0d7a64"/></marker>
+              <marker id="ca-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.8" markerHeight="5.8" orient="auto"><path d="M0 1 L9 5 L0 9 z" fill="#b95c07"/></marker>
+              <marker id="ca-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.8" markerHeight="5.8" orient="auto"><path d="M0 1 L9 5 L0 9 z" fill="#b92b1e"/></marker>
+            </defs>
+
+            <rect x="8" y="4" width="1164" height="24" rx="6" fill="#0d7a64"/>
+            <text x="20" y="20" font-size="11" font-weight="800" fill="#fff">B. PROTOCOL CONVERSATION ARC DIAGRAM — Full Message Choreography (Time → Left to Right)</text>
+
+            <!-- Time Spine at y=132 -->
+            <line x1="40" y1="132" x2="1140" y2="132" stroke="#94a3b8" stroke-width="2.5"/>
+
+            <!-- 10 Milestone Dots along Spine: x = 70, 185, 300, 415, 530, 645, 760, 875, 990, 1105 -->
+            <!-- UPPER ARCS: Happy-Path & Data Progression -->
+            <path d="M 70 124 A 57 44 0 0 1 185 124" fill="none" stroke="#1d5fa7" stroke-width="2.2" marker-end="url(#ca-b)"/>
+            <text x="127" y="75" font-size="9" font-weight="800" fill="#1d5fa7" text-anchor="middle">JOIN_ACK</text>
+
+            <path d="M 185 124 A 57 44 0 0 1 300 124" fill="none" stroke="#0d7a64" stroke-width="2.2" marker-end="url(#ca-t)"/>
+            <text x="242" y="75" font-size="9" font-weight="800" fill="#0d7a64" text-anchor="middle">4/4 Barrier</text>
+
+            <path d="M 300 124 A 57 44 0 0 1 415 124" fill="none" stroke="#1d5fa7" stroke-width="2.4" marker-end="url(#ca-b)"/>
+            <text x="357" y="75" font-size="9" font-weight="800" fill="#1d5fa7" text-anchor="middle">DISPATCH 42B</text>
+
+            <path d="M 415 124 A 57 44 0 0 1 530 124" fill="none" stroke="#0d7a64" stroke-width="2.2" marker-end="url(#ca-t)"/>
+            <text x="472" y="75" font-size="9" font-weight="800" fill="#0d7a64" text-anchor="middle">5 ms Slices</text>
+
+            <path d="M 530 124 A 57 44 0 0 1 645 124" fill="none" stroke="#0d7a64" stroke-width="2.6" marker-end="url(#ca-t)"/>
+            <text x="587" y="75" font-size="9" font-weight="800" fill="#0d7a64" text-anchor="middle">3 Chunks</text>
+
+            <path d="M 645 124 A 115 68 0 0 1 875 124" fill="none" stroke="#0d7a64" stroke-width="2.4" marker-end="url(#ca-t)"/>
+            <text x="760" y="51" font-size="9.4" font-weight="800" fill="#0d7a64" text-anchor="middle">Clean Arrival → Reassemble 1,282 B → ACK_RESULT (Code 0)</text>
+
+            <path d="M 875 124 A 57 44 0 0 1 990 124" fill="none" stroke="#1d5fa7" stroke-width="2.2" marker-end="url(#ca-b)"/>
+            <text x="932" y="75" font-size="9" font-weight="800" fill="#1d5fa7" text-anchor="middle">Task 1000</text>
+
+            <path d="M 990 124 A 57 44 0 0 1 1105 124" fill="none" stroke="#0b1f3a" stroke-width="2.2" marker-end="url(#ca-b)"/>
+            <text x="1047" y="75" font-size="9" font-weight="800" fill="#0b1f3a" text-anchor="middle">Stop File</text>
+
+            <!-- LOWER ARCS: Recovery, Retries, NACK, Crash & Duplicate Loops -->
+            <!-- Dispatch retry arc -->
+            <path d="M 415 140 A 57 40 0 0 1 300 140" fill="none" stroke="#b92b1e" stroke-width="1.8" stroke-dasharray="4,3" marker-end="url(#ca-r)"/>
+            <text x="357" y="191" font-size="8.8" font-weight="700" fill="#b92b1e" text-anchor="middle">RTO Retry (4×)</text>
+
+            <!-- Crash / Lease Requeue Arc -->
+            <path d="M 530 140 A 115 64 0 0 1 300 140" fill="none" stroke="#b92b1e" stroke-width="2" marker-end="url(#ca-r)"/>
+            <text x="415" y="216" font-size="9" font-weight="800" fill="#b92b1e" text-anchor="middle">3 s DEAD / Lease Expiry → Requeue FRONT (Attempt++)</text>
+
+            <!-- 50ms NACK Repair Arc -->
+            <path d="M 760 140 A 57 42 0 0 1 645 140" fill="none" stroke="#b95c07" stroke-width="2.3" marker-end="url(#ca-a)"/>
+            <text x="702" y="193" font-size="9" font-weight="800" fill="#b95c07" text-anchor="middle">50 ms NACK</text>
+
+            <!-- Next Task Loop Arc (Code 0 -> Dispatch) -->
+            <path d="M 875 140 A 230 78 0 0 1 415 140" fill="none" stroke="#1d5fa7" stroke-width="1.8" stroke-dasharray="5,3" marker-end="url(#ca-b)"/>
+            <text x="645" y="226" font-size="9" font-weight="800" fill="#1d5fa7" text-anchor="middle">Next Task Dispatch Loop (×1,000 Tasks · MAX_INFLIGHT = 4)</text>
+
+            <!-- Late Duplicate Grace Arc -->
+            <path d="M 990 140 A 57 40 0 0 1 875 140" fill="none" stroke="#b95c07" stroke-width="1.9" stroke-dasharray="4,3" marker-end="url(#ca-a)"/>
+            <text x="932" y="191" font-size="8.8" font-weight="800" fill="#b95c07" text-anchor="middle">6.5 s Dup ACK</text>
+
+            <!-- 10 Milestone Nodes -->
+            <circle cx="70" cy="132" r="8" fill="#475569"/><text x="70" y="156" font-size="9.2" font-weight="800" fill="#0b1f3a" text-anchor="middle">1. JOIN</text>
+            <circle cx="185" cy="132" r="8" fill="#1d5fa7"/><text x="185" y="156" font-size="9.2" font-weight="800" fill="#1d5fa7" text-anchor="middle">2. Idle HB</text>
+            <circle cx="300" cy="132" r="8" fill="#0d7a64"/><text x="300" y="156" font-size="9.2" font-weight="800" fill="#0d7a64" text-anchor="middle">3. Ready</text>
+            <circle cx="415" cy="132" r="8" fill="#1d5fa7"/><text x="415" y="156" font-size="9.2" font-weight="800" fill="#1d5fa7" text-anchor="middle">4. ACK_D</text>
+            <circle cx="530" cy="132" r="8" fill="#0d7a64"/><text x="530" y="156" font-size="9.2" font-weight="800" fill="#0d7a64" text-anchor="middle">5. Busy HB</text>
+            <circle cx="645" cy="132" r="8" fill="#b95c07"/><text x="645" y="156" font-size="9.2" font-weight="800" fill="#b95c07" text-anchor="middle">6. Chunks</text>
+            <circle cx="760" cy="132" r="8" fill="#b95c07"/><text x="760" y="156" font-size="9.2" font-weight="800" fill="#b95c07" text-anchor="middle">7. NACK</text>
+            <circle cx="875" cy="132" r="8" fill="#0d7a64"/><text x="875" y="156" font-size="9.2" font-weight="800" fill="#0d7a64" text-anchor="middle">8. Code 0</text>
+            <circle cx="990" cy="132" r="8" fill="#573b9e"/><text x="990" y="156" font-size="9.2" font-weight="800" fill="#573b9e" text-anchor="middle">9. Grace</text>
+            <circle cx="1105" cy="132" r="8" fill="#0b1f3a"/><text x="1105" y="156" font-size="9.2" font-weight="800" fill="#0b1f3a" text-anchor="middle">10. Exit</text>
+          </svg>
+        </div>
+      </div>
+
+      <div class="s-footer">
+        <span><strong>RJDAP v1.2</strong> · System Architecture &amp; Protocol Conversation Arc Diagrams</span>
+        <span>Slide 10 / 12</span>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 11: END-TO-END LIFECYCLE, SHUTDOWN & EVIDENCE PIPELINE ==================== -->
+    <section class="slide" data-title="Experiment Lifecycle & Reproducibility Pipeline">
+      <div class="s-header">
+        <div class="s-header-left">
+          <span class="s-num">11</span>
+          <div>
+            <div class="s-title">End-to-End Experiment Lifecycle &amp; Reproducibility Pipeline</div>
+            <div class="s-sub">6-phase automated harness: from <code>tc netem</code> &amp; <code>tcpdump</code> to 6.5 s Hub grace, stop-file shutdown, and auditable artifacts</div>
+          </div>
+        </div>
+        <span class="s-tag purple">No SHUTDOWN Packet · 148 Unit Tests</span>
+      </div>
+
+      <div class="s-body">
+        <!-- Top: 6-Phase Lifecycle Diagram -->
+        <div class="svg-box" style="flex: 0 0 245px;">
+          <svg viewBox="0 0 1180 226" xmlns="http://www.w3.org/2000/svg" font-family="'Segoe UI', Inter, sans-serif">
+            <defs><marker id="p10-n" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1 L9 5 L0 9 z" fill="#0b1f3a"/></marker></defs>
+            <rect x="10" y="6" width="1160" height="28" rx="7" fill="#573b9e"/>
+            <text x="24" y="25" font-size="12" font-weight="800" fill="#fff">6-PHASE AUTOMATED EXPERIMENT &amp; SHUTDOWN LIFECYCLE  (scripts/run_experiments.py)</text>
+
+            <!-- 6 Phase Cards -->
+            <rect x="16" y="46" width="174" height="134" rx="8" fill="#fff" stroke="#573b9e" stroke-width="1.8"/>
+            <rect x="16" y="46" width="174" height="26" rx="7" fill="#573b9e"/><rect x="16" y="60" width="174" height="12" fill="#573b9e"/>
+            <text x="103" y="64" font-size="10.8" font-weight="800" fill="#fff" text-anchor="middle">1. Testbed Setup</text>
+            <text x="26" y="92" font-size="9.8" fill="#1e293b">• Create run folder</text>
+            <text x="26" y="110" font-size="9.8" fill="#1e293b">• Hash 7 src/ files</text>
+            <text x="26" y="128" font-size="9.8" fill="#1e293b">• Apply tc netem</text>
+            <text x="26" y="146" font-size="9.8" fill="#1e293b">• Start tcpdump</text>
+            <text x="26" y="166" font-size="9.2" font-weight="700" fill="#573b9e">capture.pcap open</text>
+
+            <line x1="191" y1="113" x2="207" y2="113" stroke="#0b1f3a" stroke-width="2.2" marker-end="url(#p10-n)"/>
+
+            <rect x="210" y="46" width="174" height="134" rx="8" fill="#fff" stroke="#1d5fa7" stroke-width="1.8"/>
+            <rect x="210" y="46" width="174" height="26" rx="7" fill="#1d5fa7"/><rect x="210" y="60" width="174" height="12" fill="#1d5fa7"/>
+            <text x="297" y="64" font-size="10.8" font-weight="800" fill="#fff" text-anchor="middle">2. Ready Barrier</text>
+            <text x="220" y="92" font-size="9.8" fill="#1e293b">• Launch Hub + 4 W</text>
+            <text x="220" y="110" font-size="9.8" fill="#1e293b">• JOIN → JOIN_ACK</text>
+            <text x="220" y="128" font-size="9.8" fill="#1e293b">• Wait 4 AVAILABLE</text>
+            <text x="220" y="146" font-size="9.8" fill="#1e293b">• 15 s setup cap</text>
+            <text x="220" y="166" font-size="9.2" font-weight="700" fill="#1d5fa7">Setup excluded</text>
+
+            <line x1="385" y1="113" x2="401" y2="113" stroke="#0b1f3a" stroke-width="2.2" marker-end="url(#p10-n)"/>
+
+            <rect x="404" y="46" width="174" height="134" rx="8" fill="#e6f6f2" stroke="#0d7a64" stroke-width="2.2"/>
+            <rect x="404" y="46" width="174" height="26" rx="7" fill="#0d7a64"/><rect x="404" y="60" width="174" height="12" fill="#0d7a64"/>
+            <text x="491" y="64" font-size="10.8" font-weight="800" fill="#fff" text-anchor="middle">3. Active Run</text>
+            <text x="414" y="92" font-size="9.8" fill="#1e293b">• Task 1 → Task 1000</text>
+            <text x="414" y="110" font-size="9.8" font-weight="800" fill="#0d7a64">• MEASURED WINDOW</text>
+            <text x="414" y="128" font-size="9.8" fill="#1e293b">• Completion &amp; Idle</text>
+            <text x="414" y="146" font-size="9.8" fill="#1e293b">• 1,200 s watchdog</text>
+            <text x="414" y="166" font-size="9.2" font-weight="700" fill="#0d7a64">100% deterministic</text>
+
+            <line x1="579" y1="113" x2="595" y2="113" stroke="#0b1f3a" stroke-width="2.2" marker-end="url(#p10-n)"/>
+
+            <rect x="598" y="46" width="174" height="134" rx="8" fill="#fff" stroke="#b95c07" stroke-width="1.8"/>
+            <rect x="598" y="46" width="174" height="26" rx="7" fill="#b95c07"/><rect x="598" y="60" width="174" height="12" fill="#b95c07"/>
+            <text x="685" y="64" font-size="10.8" font-weight="800" fill="#fff" text-anchor="middle">4. 6.5 s Hub Grace</text>
+            <text x="608" y="92" font-size="9.8" fill="#1e293b">• Clock frozen at T1000</text>
+            <text x="608" y="110" font-size="9.8" fill="#1e293b">• Stop new dispatches</text>
+            <text x="608" y="128" font-size="9.8" fill="#1e293b">• ACK late duplicates</text>
+            <text x="608" y="146" font-size="9.8" fill="#1e293b">• Hub exits at 6.5 s</text>
+            <text x="608" y="166" font-size="9.2" font-weight="700" fill="#b95c07">Zero hung workers</text>
+
+            <line x1="773" y1="113" x2="789" y2="113" stroke="#0b1f3a" stroke-width="2.2" marker-end="url(#p10-n)"/>
+
+            <rect x="792" y="46" width="174" height="134" rx="8" fill="#fff" stroke="#0b1f3a" stroke-width="1.8"/>
+            <rect x="792" y="46" width="174" height="26" rx="7" fill="#0b1f3a"/><rect x="792" y="60" width="174" height="12" fill="#0b1f3a"/>
+            <text x="879" y="64" font-size="10.8" font-weight="800" fill="#fff" text-anchor="middle">5. Stop-File Exit</text>
+            <text x="802" y="92" font-size="9.8" fill="#1e293b">• Runner touches stop</text>
+            <text x="802" y="110" font-size="9.8" fill="#1e293b">• Workers detect file</text>
+            <text x="802" y="128" font-size="9.8" fill="#1e293b">• Flush CSV logs</text>
+            <text x="802" y="146" font-size="9.8" fill="#1e293b">• Clean exit (code 0)</text>
+            <text x="802" y="166" font-size="9.2" font-weight="700" fill="#0b1f3a">Outside UDP wire</text>
+
+            <line x1="967" y1="113" x2="983" y2="113" stroke="#0b1f3a" stroke-width="2.2" marker-end="url(#p10-n)"/>
+
+            <rect x="986" y="46" width="178" height="134" rx="8" fill="#fff" stroke="#b92b1e" stroke-width="1.8"/>
+            <rect x="986" y="46" width="178" height="26" rx="7" fill="#b92b1e"/><rect x="986" y="60" width="178" height="12" fill="#b92b1e"/>
+            <text x="1075" y="64" font-size="10.8" font-weight="800" fill="#fff" text-anchor="middle">6. Cleanup &amp; Audit</text>
+            <text x="996" y="92" font-size="9.8" fill="#1e293b">• Stop tcpdump</text>
+            <text x="996" y="110" font-size="9.8" fill="#1e293b">• Remove tc qdisc</text>
+            <text x="996" y="128" font-size="9.8" fill="#1e293b">• Run analyze.py</text>
+            <text x="996" y="146" font-size="9.8" fill="#1e293b">• Emit summary.csv</text>
+            <text x="996" y="166" font-size="9.2" font-weight="700" fill="#b92b1e">qdisc_after verified</text>
+
+            <!-- Timing Bracket Bar -->
+            <rect x="16" y="190" width="368" height="26" rx="5" fill="#e2e8f0"/><text x="200" y="207" font-size="9.8" font-weight="700" fill="#475569" text-anchor="middle">Setup Time Excluded</text>
+            <rect x="404" y="190" width="174" height="26" rx="5" fill="#0d7a64"/><text x="491" y="207" font-size="9.8" font-weight="800" fill="#fff" text-anchor="middle">Measured Completion</text>
+            <rect x="598" y="190" width="174" height="26" rx="5" fill="#fef4e6" stroke="#b95c07"/><text x="685" y="207" font-size="9.5" font-weight="700" fill="#b95c07" text-anchor="middle">Grace (Dups Counted)</text>
+            <rect x="792" y="190" width="372" height="26" rx="5" fill="#edf4fc" stroke="#1d5fa7"/><text x="978" y="207" font-size="9.8" font-weight="700" fill="#1d5fa7" text-anchor="middle">Full Evidence Preserved: PCAP + 5 CSVs + SHA-256</text>
+          </svg>
+        </div>
+
+        <!-- Bottom: Visual Codebase & Artifact Evidence Map -->
+        <div class="grid-2" style="flex:1;">
+          <div class="card white blue">
+            <div class="card-h">Pure Python Stdlib Module Dependency Diagram <span class="mono-tag">7 Files</span></div>
+            <div class="svg-box flat">
+              <svg viewBox="0 0 540 198" xmlns="http://www.w3.org/2000/svg" font-family="'Segoe UI', Inter, sans-serif">
+                <defs><marker id="m10-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 z" fill="#1d5fa7"/></marker></defs>
+                <rect x="14" y="14" width="150" height="48" rx="7" fill="#0b1f3a"/><text x="89" y="34" font-size="11" font-weight="800" fill="#fff" text-anchor="middle">server.py</text><text x="89" y="50" font-size="9.2" fill="#93c5fd" text-anchor="middle">Command Hub Loop</text>
+                <rect x="376" y="14" width="150" height="48" rx="7" fill="#0d7a64"/><text x="451" y="34" font-size="11" font-weight="800" fill="#fff" text-anchor="middle">worker.py</text><text x="451" y="50" font-size="9.2" fill="#a7f3d0" text-anchor="middle">5 ms Slice + Cache</text>
+
+                <rect x="195" y="14" width="150" height="48" rx="7" fill="#edf4fc" stroke="#1d5fa7" stroke-width="1.6"/><text x="270" y="34" font-size="11" font-weight="800" fill="#1d5fa7" text-anchor="middle">task_manager.py</text><text x="270" y="50" font-size="9.2" fill="#334155" text-anchor="middle">Queue + Classifier</text>
+
+                <rect x="14" y="90" width="160" height="48" rx="7" fill="#f2eefb" stroke="#573b9e" stroke-width="1.6"/><text x="94" y="110" font-size="11" font-weight="800" fill="#573b9e" text-anchor="middle">protocol.py</text><text x="94" y="126" font-size="9.2" fill="#334155" text-anchor="middle">22 B Header + CRC-32</text>
+
+                <rect x="190" y="90" width="160" height="48" rx="7" fill="#fef4e6" stroke="#b95c07" stroke-width="1.6"/><text x="270" y="110" font-size="11" font-weight="800" fill="#b95c07" text-anchor="middle">rtt.py</text><text x="270" y="126" font-size="9.2" fill="#334155" text-anchor="middle">RFC 6298 + Karn</text>
+
+                <rect x="366" y="90" width="160" height="48" rx="7" fill="#e6f6f2" stroke="#0d7a64" stroke-width="1.6"/><text x="446" y="110" font-size="11" font-weight="800" fill="#0d7a64" text-anchor="middle">eventlog.py</text><text x="446" y="126" font-size="9.2" fill="#334155" text-anchor="middle">Timestamped CSVs</text>
+
+                <rect x="120" y="154" width="300" height="36" rx="7" fill="#f1f5f9" stroke="#0b1f3a" stroke-width="1.5"/>
+                <text x="270" y="176" font-size="10.8" font-weight="800" fill="#0b1f3a" text-anchor="middle">analyze.py  →  4 Official Metrics + 148 Unit Tests</text>
+
+                <line x1="164" y1="38" x2="191" y2="38" stroke="#1d5fa7" stroke-width="1.8" marker-end="url(#m10-b)"/>
+                <line x1="89" y1="62" x2="89" y2="86" stroke="#1d5fa7" stroke-width="1.8" marker-end="url(#m10-b)"/>
+                <line x1="130" y1="62" x2="230" y2="86" stroke="#1d5fa7" stroke-width="1.6" marker-end="url(#m10-b)"/>
+                <line x1="451" y1="62" x2="451" y2="86" stroke="#1d5fa7" stroke-width="1.8" marker-end="url(#m10-b)"/>
+                <line x1="410" y1="62" x2="310" y2="86" stroke="#1d5fa7" stroke-width="1.6" marker-end="url(#m10-b)"/>
+                <line x1="446" y1="138" x2="390" y2="152" stroke="#1d5fa7" stroke-width="1.8" marker-end="url(#m10-b)"/>
+              </svg>
+            </div>
+          </div>
+
+          <div class="card white teal">
+            <div class="card-h">Per-Run Auditable Evidence Tree <span class="mono-tag">official_25dec/</span></div>
+            <div class="svg-box flat">
+              <svg viewBox="0 0 540 198" xmlns="http://www.w3.org/2000/svg" font-family="'Segoe UI', Inter, sans-serif">
+                <rect x="14" y="12" width="142" height="174" rx="8" fill="#0b1f3a"/>
+                <text x="85" y="42" font-size="12" font-weight="800" fill="#fff" text-anchor="middle">Each of 20 Runs</text>
+                <text x="85" y="64" font-size="10" fill="#93c5fd" text-anchor="middle">baseline (5)</text>
+                <text x="85" y="84" font-size="10" fill="#fca5a5" text-anchor="middle">crash (5)</text>
+                <text x="85" y="104" font-size="10" fill="#fde68a" text-anchor="middle">loss (5)</text>
+                <text x="85" y="124" font-size="10" fill="#6ee7b7" text-anchor="middle">delay (5)</text>
+                <rect x="28" y="142" width="114" height="30" rx="6" fill="#0d7a64"/>
+                <text x="85" y="161" font-size="10.5" font-weight="800" fill="#fff" text-anchor="middle">20 / 20 PASS</text>
+
+                <!-- Branches -->
+                <rect x="180" y="12" width="346" height="36" rx="6" fill="#edf4fc" stroke="#1d5fa7" stroke-width="1.4"/>
+                <text x="194" y="34" font-size="10.5" font-weight="800" fill="#1d5fa7">capture.pcap (~2.0 MB)</text>
+                <text x="352" y="34" font-size="9.8" fill="#334155">Raw UDP port 9000 packets</text>
+
+                <rect x="180" y="56" width="346" height="36" rx="6" fill="#e6f6f2" stroke="#0d7a64" stroke-width="1.4"/>
+                <text x="194" y="78" font-size="10.5" font-weight="800" fill="#0d7a64">hub.csv + worker1..4.csv</text>
+                <text x="352" y="78" font-size="9.8" fill="#334155">Microsecond event traces</text>
+
+                <rect x="180" y="100" width="346" height="36" rx="6" fill="#fef4e6" stroke="#b95c07" stroke-width="1.4"/>
+                <text x="194" y="122" font-size="10.5" font-weight="800" fill="#b95c07">metadata.json + qdisc</text>
+                <text x="352" y="122" font-size="9.8" fill="#334155">SHA-256 hashes + timers</text>
+
+                <rect x="180" y="144" width="346" height="42" rx="6" fill="#f2eefb" stroke="#573b9e" stroke-width="1.4"/>
+                <text x="194" y="163" font-size="10.5" font-weight="800" fill="#573b9e">summary.csv &amp; aggregate.csv</text>
+                <text x="194" y="178" font-size="9.5" fill="#334155">Min, median, max &amp; variance across all 4 official metrics</text>
+              </svg>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="s-footer">
+        <span><strong>RJDAP v1.2</strong> · 6-Phase Lifecycle, Module Graph &amp; Auditable Evidence Pipeline</span>
+        <span>Slide 11 / 12</span>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 12: LIMITATIONS & FUTURE PIPELINING DIAGRAM ==================== -->
+    <section class="slide" data-title="Limitations, Pipelining & Future Roadmap">
+      <div class="s-header">
+        <div class="s-header-left">
+          <span class="s-num">12</span>
+          <div>
+            <div class="s-title">Honest Limitations &amp; Visual Future Architecture Roadmap</div>
+            <div class="s-sub">Why 150 ms delay creates 39.2 s idle time — and how 2-task worker pipelining + standby Hub eliminate current limits</div>
+          </div>
+        </div>
+        <span class="s-tag amber">Engineering Honesty &amp; Next Steps</span>
+      </div>
+
+      <div class="s-body">
+        <!-- Top: Visual Stop-and-Wait vs Future 2-Task Pipelining Diagram -->
+        <div class="svg-box" style="flex: 0 0 218px;">
+          <svg viewBox="0 0 1180 198" xmlns="http://www.w3.org/2000/svg" font-family="'Segoe UI', Inter, sans-serif">
+            <rect x="10" y="6" width="1160" height="28" rx="7" fill="#0b1f3a"/>
+            <text x="24" y="25" font-size="12" font-weight="800" fill="#fff">KEY BOTTLENECK IDENTIFIED BY DATA: Stop-and-Wait (Current) vs 2-Task Prefetch Pipelining (Future)</text>
+
+            <!-- Current Row -->
+            <text x="20" y="66" font-size="11.5" font-weight="800" fill="#b92b1e">CURRENT (1 task / worker):</text>
+            <rect x="220" y="46" width="210" height="36" rx="6" fill="#0d7a64"/><text x="325" y="69" font-size="11" font-weight="800" fill="#fff" text-anchor="middle">Compute Task N (~440 ms)</text>
+            <rect x="434" y="46" width="108" height="36" rx="6" fill="#fdecea" stroke="#b92b1e" stroke-width="1.8" stroke-dasharray="4,2"/><text x="488" y="69" font-size="10.2" font-weight="800" fill="#b92b1e" text-anchor="middle">IDLE 150 ms</text>
+            <rect x="546" y="46" width="210" height="36" rx="6" fill="#0d7a64"/><text x="651" y="69" font-size="11" font-weight="800" fill="#fff" text-anchor="middle">Compute Task N+1 (~440 ms)</text>
+            <rect x="760" y="46" width="108" height="36" rx="6" fill="#fdecea" stroke="#b92b1e" stroke-width="1.8" stroke-dasharray="4,2"/><text x="814" y="69" font-size="10.2" font-weight="800" fill="#b92b1e" text-anchor="middle">IDLE 150 ms</text>
+            <rect x="878" y="46" width="286" height="36" rx="6" fill="#fef2f2" stroke="#b92b1e"/><text x="1021" y="69" font-size="10.5" font-weight="800" fill="#b92b1e" text-anchor="middle">250 gaps × 150 ms = 39.2 s wasted!</text>
+
+            <!-- Future Row -->
+            <text x="20" y="128" font-size="11.5" font-weight="800" fill="#0d7a64">FUTURE (2-task prefetch):</text>
+            <rect x="220" y="106" width="210" height="36" rx="6" fill="#0d7a64"/><text x="325" y="129" font-size="11" font-weight="800" fill="#fff" text-anchor="middle">Compute Task N (~440 ms)</text>
+            <rect x="432" y="106" width="210" height="36" rx="6" fill="#1d5fa7"/><text x="537" y="129" font-size="11" font-weight="800" fill="#fff" text-anchor="middle">Compute Task N+1 (0 ms gap!)</text>
+            <rect x="644" y="106" width="210" height="36" rx="6" fill="#0d7a64"/><text x="749" y="129" font-size="11" font-weight="800" fill="#fff" text-anchor="middle">Compute Task N+2 (0 ms gap!)</text>
+            <rect x="878" y="106" width="286" height="36" rx="6" fill="#e6f6f2" stroke="#0d7a64" stroke-width="1.6"/><text x="1021" y="129" font-size="10.5" font-weight="800" fill="#0d7a64" text-anchor="middle">Hides 150 ms RTT → ~114 s total!</text>
+
+            <!-- Prefetch overlap callout -->
+            <rect x="330" y="152" width="380" height="34" rx="6" fill="#edf4fc" stroke="#1d5fa7" stroke-width="1.3"/>
+            <text x="520" y="173" font-size="10.2" font-weight="700" fill="#1d5fa7" text-anchor="middle">Result N &amp; Dispatch N+2 travel over UDP while Worker computes N+1</text>
+          </svg>
+        </div>
+
+        <!-- Middle: 3 Visual Roadmap Evolution Cards -->
+        <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:12px; flex:1;">
+          <div class="card white red">
+            <div class="card-h">1. Single Command Hub <span class="mono-tag">Availability</span></div>
+            <div class="svg-box flat">
+              <svg viewBox="0 0 360 118" xmlns="http://www.w3.org/2000/svg" font-family="'Segoe UI', Inter, sans-serif">
+                <rect x="8" y="14" width="136" height="44" rx="7" fill="#fdecea" stroke="#b92b1e"/><text x="76" y="34" font-size="10" font-weight="800" fill="#b92b1e" text-anchor="middle">Now: Single Hub</text><text x="76" y="49" font-size="9" fill="#334155" text-anchor="middle">Crash halts run</text>
+                <text x="164" y="42" font-size="16" font-weight="800" fill="#0d7a64" text-anchor="middle">→</text>
+                <rect x="184" y="14" width="168" height="44" rx="7" fill="#e6f6f2" stroke="#0d7a64"/><text x="268" y="34" font-size="10" font-weight="800" fill="#0d7a64" text-anchor="middle">Future: WAL + Standby</text><text x="268" y="49" font-size="9" fill="#334155" text-anchor="middle">Checkpoint completed tasks</text>
+                <text x="180" y="88" font-size="9.8" fill="#475569" text-anchor="middle">Deterministic tasks make state</text>
+                <text x="180" y="104" font-size="9.8" fill="#475569" text-anchor="middle">checkpointing clean &amp; idempotent.</text>
+              </svg>
+            </div>
+          </div>
+
+          <div class="card white purple">
+            <div class="card-h">2. Source-IP Validation <span class="mono-tag">Security</span></div>
+            <div class="svg-box flat">
+              <svg viewBox="0 0 360 118" xmlns="http://www.w3.org/2000/svg" font-family="'Segoe UI', Inter, sans-serif">
+                <rect x="8" y="14" width="136" height="44" rx="7" fill="#f2eefb" stroke="#573b9e"/><text x="76" y="34" font-size="10" font-weight="800" fill="#573b9e" text-anchor="middle">Now: IP:Port + CRC</text><text x="76" y="49" font-size="9" fill="#334155" text-anchor="middle">Integrity, not auth</text>
+                <text x="164" y="42" font-size="16" font-weight="800" fill="#0d7a64" text-anchor="middle">→</text>
+                <rect x="184" y="14" width="168" height="44" rx="7" fill="#e6f6f2" stroke="#0d7a64"/><text x="268" y="34" font-size="10" font-weight="800" fill="#0d7a64" text-anchor="middle">Future: HMAC / DTLS</text><text x="268" y="49" font-size="9" fill="#334155" text-anchor="middle">Authenticated endpoints</text>
+                <text x="180" y="88" font-size="9.8" fill="#475569" text-anchor="middle">Prevents spoofed UDP packets on</text>
+                <text x="180" y="104" font-size="9.8" fill="#475569" text-anchor="middle">untrusted multi-host networks.</text>
+              </svg>
+            </div>
+          </div>
+
+          <div class="card white amber">
+            <div class="card-h">3. Long-Task Lease E05 <span class="mono-tag">Testing</span></div>
+            <div class="svg-box flat">
+              <svg viewBox="0 0 360 118" xmlns="http://www.w3.org/2000/svg" font-family="'Segoe UI', Inter, sans-serif">
+                <rect x="8" y="14" width="136" height="44" rx="7" fill="#fef4e6" stroke="#b95c07"/><text x="76" y="34" font-size="10" font-weight="800" fill="#b95c07" text-anchor="middle">Now: ~440 ms Tasks</text><text x="76" y="49" font-size="9" fill="#334155" text-anchor="middle">Lease unit-tested only</text>
+                <text x="164" y="42" font-size="16" font-weight="800" fill="#0d7a64" text-anchor="middle">→</text>
+                <rect x="184" y="14" width="168" height="44" rx="7" fill="#e6f6f2" stroke="#0d7a64"/><text x="268" y="34" font-size="10" font-weight="800" fill="#0d7a64" text-anchor="middle">Future: ~5 s Stall Run</text><text x="268" y="49" font-size="9" fill="#334155" text-anchor="middle">Live quarantine demo</text>
+                <text x="180" y="88" font-size="9.8" fill="#475569" text-anchor="middle">Exercises progress-aware lease</text>
+                <text x="180" y="104" font-size="9.8" fill="#475569" text-anchor="middle">expiry on a live-but-stalled worker.</text>
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom Closing Banner -->
+        <div style="background: linear-gradient(135deg, #0b1f3a 0%, #164073 100%); color:#fff; border-radius:10px; padding:14px 24px; display:flex; align-items:center; justify-content:space-between; gap:20px;">
+          <div>
+            <div style="font-size:17px; font-weight:800;">RJDAP v1.2 — Deterministic Reliability Built from Scratch on Raw UDP</div>
+            <div style="font-size:12.5px; color:#cbd5e1; margin-top:3px;">
+              22 B Header · 50 ms Selective NACK · RFC 6298 + Karn RTO · 3 s Liveness &amp; Fencing · <strong>20 / 20 Official Runs Passed</strong>
+            </div>
+          </div>
+          <div style="text-align:right; white-space:nowrap;">
+            <div style="font-size:15px; font-weight:800; color:#6ee7b7;">Thank You — Questions?</div>
+            <div style="font-size:11.5px; color:#93c5fd; margin-top:2px;">Mina Malak · Giovanni Ayman · Mohab Mohamed</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="s-footer">
+        <span><strong>RJDAP v1.2</strong> · CSE361 Computer Networks · Visual Presentation</span>
+        <span>Slide 12 / 12</span>
+      </div>
+    </section>
+
+  </div>
+</main>
+
+<script>
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  const scaler = document.getElementById('scaler');
+  const stage = document.getElementById('stage');
+  const counter = document.getElementById('counter');
+  const progressFill = document.getElementById('progressFill');
+  const btnPrev = document.getElementById('btnPrev');
+  const btnNext = document.getElementById('btnNext');
+  const btnOverview = document.getElementById('btnOverview');
+  const btnFull = document.getElementById('btnFull');
+
+  let current = 0;
+  let overview = false;
+
+  function fitSlide() {
+    if (overview) { scaler.style.transform = ''; return; }
+    const availW = stage.clientWidth - 44;
+    const availH = stage.clientHeight - 32;
+    const scale = Math.min(availW / 1280, availH / 720, 1.35);
+    scaler.style.transform = `scale(${Math.max(scale, 0.25)})`;
+  }
+
+  function showSlide(idx) {
+    current = Math.max(0, Math.min(slides.length - 1, idx));
+    slides.forEach((s, i) => s.classList.toggle('active', i === current));
+    counter.textContent = `${String(current + 1).padStart(2, '0')} / ${String(slides.length).padStart(2, '0')}`;
+    progressFill.style.width = `${((current + 1) / slides.length) * 100}%`;
+    btnPrev.disabled = current === 0;
+    btnNext.disabled = current === slides.length - 1;
+    btnPrev.style.opacity = current === 0 ? 0.4 : 1;
+    btnNext.style.opacity = current === slides.length - 1 ? 0.4 : 1;
+  }
+
+  function toggleOverview(force) {
+    overview = typeof force === 'boolean' ? force : !overview;
+    document.body.classList.toggle('overview-mode', overview);
+    btnOverview.classList.toggle('active', overview);
+    fitSlide();
+  }
+
+  btnPrev.addEventListener('click', () => { if (!overview) showSlide(current - 1); });
+  btnNext.addEventListener('click', () => { if (!overview) showSlide(current + 1); });
+  btnOverview.addEventListener('click', () => toggleOverview());
+  btnFull.addEventListener('click', () => {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+    else document.exitFullscreen?.();
+  });
+
+  slides.forEach((s, i) => {
+    s.addEventListener('click', () => { if (overview) { toggleOverview(false); showSlide(i); } });
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') {
+      if (!overview) { e.preventDefault(); showSlide(current + 1); }
+    } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+      if (!overview) { e.preventDefault(); showSlide(current - 1); }
+    } else if (e.key === 'Home') showSlide(0);
+    else if (e.key === 'End') showSlide(slides.length - 1);
+    else if (e.key.toLowerCase() === 'g') toggleOverview();
+    else if (e.key.toLowerCase() === 'f') btnFull.click();
+    else if (e.key === 'Escape' && overview) toggleOverview(false);
+  });
+
+  window.addEventListener('resize', fitSlide);
+  showSlide(0);
+  fitSlide();
+</script>
+</body>
+</html>
